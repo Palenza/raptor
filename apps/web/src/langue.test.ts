@@ -55,7 +55,12 @@ describe("aucune langue à trous", () => {
     // oubli : on a dupliqué la ligne et on n'est jamais revenu traduire. Les
     // vrais mots identiques entre FR et EN existent, mais ils sont rares —
     // l'échappatoire est de les nommer ici, pas de laisser passer la classe.
-    const IDENTIQUES_ASSUMEES = new Set<string>();
+    const IDENTIQUES_ASSUMEES = new Set<string>([
+      // « Messages » s'écrit pareil des deux côtés. Le nommer ici est le geste
+      // que ce test attend — pas un contournement : la ligne EST la preuve
+      // qu'on est revenu regarder, plutôt que d'avoir dupliqué sans traduire.
+      "contexte.poste.messages",
+    ]);
     // ⚠️ Les deux textes sont comparés en `string`, pas dans leurs types
     // littéraux. Écrit naïvement, `DICTIONNAIRE[cle].en === DICTIONNAIRE[cle].fr`
     // ne compile même pas : TypeScript sait que les littéraux actuels diffèrent

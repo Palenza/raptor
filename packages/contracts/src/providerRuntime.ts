@@ -304,8 +304,84 @@ const ThreadMetadataUpdatedPayload = Schema.Struct({
 });
 export type ThreadMetadataUpdatedPayload = typeof ThreadMetadataUpdatedPayload.Type;
 
+/**
+ * UN POSTE de la fenêtre de contexte, tel que le moteur le compte LUI-MÊME.
+ *
+ * Ces nombres ne s'estiment pas et ne se recalculent pas de notre côté : le
+ * CLI est le seul à connaître ce qu'il assemble réellement (invite système,
+ * schémas d'outils, fichiers mémoire, compétences). On les transporte tels
+ * qu'il les rend, ou on n'affiche rien.
+ *
+ * `differe` = déclaré mais PAS chargé dans la fenêtre. Son poids se lit —
+ * c'est ce qu'il coûterait — mais il ne prend aucune part du contexte : lui
+ * donner un pourcentage ferait passer le total au-dessus de 100 %.
+ */
+const ContextePoste = Schema.Struct({
+  nom: TrimmedNonEmptyStringSchema,
+  jetons: NonNegativeInt,
+  differe: Schema.optional(Schema.Boolean),
+});
+export type ContextePoste = typeof ContextePoste.Type;
+
+/**
+ * UNE LIGNE dans un groupe ouvert.
+ *
+ * `nombre` n'est renseigné que si la ligne en AGRÈGE plusieurs — un serveur
+ * MCP porte N outils, un agent n'est que lui-même.
+ */
+const ContexteEntree = Schema.Struct({
+  nom: TrimmedNonEmptyStringSchema,
+  jetons: NonNegativeInt,
+  nombre: Schema.optional(NonNegativeInt),
+});
+export type ContexteEntree = typeof ContexteEntree.Type;
+
+/**
+ * UN GROUPE détaillable — son poids, son compte, et ce qu'il y a dedans.
+ *
+ * Le compte est la moitié utile : « outils MCP 174 k » ne dit pas quoi faire,
+ * « 174 k pour 326 outils » dit qu'il y a des serveurs à débrancher.
+ *
+ * ── Pourquoi les outils MCP sont regroupés PAR SERVEUR ────────────────────
+ *
+ * Le moteur rend les 326 outils un par un. Personne n'agit sur un nom
+ * d'outil : on branche et on débranche des SERVEURS. Trois cent vingt-six
+ * lignes obligeraient le lecteur à faire lui-même l'addition par serveur pour
+ * décider quoi que ce soit — et feraient peser ce relevé, persisté à chaque
+ * tour, plus lourd que toute l'activité réunie. Quinze lignes répondent à la
+ * question que le lecteur se pose vraiment.
+ */
+const ContexteGroupe = Schema.Struct({
+  nom: TrimmedNonEmptyStringSchema,
+  jetons: NonNegativeInt,
+  nombre: NonNegativeInt,
+  entrees: Schema.Array(ContexteEntree),
+  /**
+   * Entrées écartées faute de place. À montrer À L'ÉCRAN quand ce n'est pas
+   * zéro : une liste tronquée en silence se lit comme une liste complète.
+   */
+  ecartees: Schema.optional(NonNegativeInt),
+});
+export type ContexteGroupe = typeof ContexteGroupe.Type;
+
+/**
+ * LA VENTILATION — postes qui remplissent la barre, groupes qui l'expliquent.
+ *
+ * Volontairement COMPACTE : ce relevé est persisté à chaque tour (des milliers
+ * en base). La liste nominative des 326 outils MCP y pèserait plus que tout le
+ * reste de l'activité réunie, pour une information qu'aucun écran ne montre
+ * replié. On garde le poids et le compte ; le détail nominatif se demandera au
+ * moteur le jour où un écran l'ouvrira.
+ */
+export const ThreadContextBreakdown = Schema.Struct({
+  postes: Schema.Array(ContextePoste),
+  groupes: Schema.Array(ContexteGroupe),
+});
+export type ThreadContextBreakdown = typeof ThreadContextBreakdown.Type;
+
 export const ThreadTokenUsageSnapshot = Schema.Struct({
   usedTokens: NonNegativeInt,
+  breakdown: Schema.optional(ThreadContextBreakdown),
   totalProcessedTokens: Schema.optional(NonNegativeInt),
   maxTokens: Schema.optional(PositiveInt),
   inputTokens: Schema.optional(NonNegativeInt),
