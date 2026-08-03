@@ -968,6 +968,37 @@ export const DesktopPreviewAutomationWaitForInputSchema = Schema.Struct({
   input: PreviewAutomationWaitForInput,
 });
 
+/**
+ * Anti-veille — ce que le renderer SAIT et que le main ne sait pas.
+ *
+ * L'état « une tâche d'agent tourne » vit dans le renderer (les fils et leur
+ * statut `working`, le même signal que la veille de fin de tâche). Le réglage
+ * aussi (client settings). Le main, lui, est le seul à pouvoir tenir un
+ * `powerSaveBlocker`. Ce contrat transporte donc les DEUX entrées de la
+ * décision, et le main répond par l'état RÉEL du blocage — c'est cet état-là
+ * que l'UI affiche, jamais une déduction locale.
+ */
+export interface DesktopAgentActivity {
+  /** Nombre de tâches d'agent actuellement actives (>= 0). */
+  readonly activeTaskCount: number;
+  /** Valeur courante du réglage `preventSleepWhileAgentsRunning`. */
+  readonly preventSleepEnabled: boolean;
+}
+
+export const DesktopAgentActivitySchema = Schema.Struct({
+  activeTaskCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  preventSleepEnabled: Schema.Boolean,
+});
+
+export interface DesktopPowerSaveBlockState {
+  /** Vrai ssi un `powerSaveBlocker` est actif dans le process main. */
+  readonly preventingSleep: boolean;
+}
+
+export const DesktopPowerSaveBlockStateSchema = Schema.Struct({
+  preventingSleep: Schema.Boolean,
+});
+
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   // One bootstrap per pool instance currently registered with bootstrap
@@ -1025,6 +1056,13 @@ export interface DesktopBridge {
   getPathForFile: (file: File) => string;
   confirm: (message: string) => Promise<boolean>;
   setTheme: (theme: DesktopTheme) => Promise<void>;
+  /**
+   * Anti-veille : le renderer annonce le compteur de tâches d'agent actives
+   * et le réglage, le main applique (`powerSaveBlocker` start/stop) et rend
+   * l'état RÉEL du blocage. Optionnelle parce qu'un shell desktop plus vieux
+   * que l'app web peut ne pas l'exposer — l'appelant doit tester sa présence.
+   */
+  setAgentActivity?: (input: DesktopAgentActivity) => Promise<DesktopPowerSaveBlockState>;
   showContextMenu: <T extends string>(
     items: readonly ContextMenuItem<T>[],
     position?: { x: number; y: number },

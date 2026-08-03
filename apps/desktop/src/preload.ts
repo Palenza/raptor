@@ -105,6 +105,7 @@ contextBridge.exposeInMainWorld("desktopBridge", {
   getPathForFile: (file) => webUtils.getPathForFile(file),
   confirm: (message) => ipcRenderer.invoke(IpcChannels.CONFIRM_CHANNEL, message),
   setTheme: (theme) => ipcRenderer.invoke(IpcChannels.SET_THEME_CHANNEL, theme),
+  setAgentActivity: (input) => ipcRenderer.invoke(IpcChannels.SET_AGENT_ACTIVITY_CHANNEL, input),
   showContextMenu: (items, position) =>
     ipcRenderer.invoke(IpcChannels.CONTEXT_MENU_CHANNEL, {
       items,
