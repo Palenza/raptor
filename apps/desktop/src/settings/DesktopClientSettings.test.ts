@@ -39,6 +39,9 @@ const clientSettings: ClientSettings = {
   // reprend la valeur par défaut ne prouve pas que le champ voyage — il
   // passerait même si le réglage était ignoré et remplacé par le défaut.
   defaultRuntimeMode: "approval-required",
+  // Même raison : le défaut est `""`. Un niveau NOMMÉ prouve que la chaîne
+  // voyage jusqu'au disque desktop au lieu d'être recomposée par le décodeur.
+  defaultReasoningEffort: "high",
   systemNotifyOnCompletion: true,
   systemNotifyOnPermission: true,
   systemNotifyOnFailure: false,

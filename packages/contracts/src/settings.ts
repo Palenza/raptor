@@ -101,6 +101,26 @@ export const ClientSettingsSchema = Schema.Struct({
   changedFilesExpansion: ChangedFilesExpansion.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_CHANGED_FILES_EXPANSION)),
   ),
+  /**
+   * L'EFFORT DE RAISONNEMENT D'UN FIL NEUF.
+   *
+   * Une CHAÎNE LIBRE, et pas une énumération : les niveaux ne nous
+   * appartiennent pas. Codex les tient de `model/list` (`none` … `ultra`),
+   * Claude les déclare par modèle (`low` … `ultracode`), Cursor les reçoit de
+   * son ACP. Figer une liste ici, c'est promettre des niveaux qu'un modèle
+   * n'offre peut-être pas — et l'inverse : rater ceux qu'il ajoutera demain.
+   * La liste montrée à l'écran se DÉRIVE donc des modèles installés
+   * (`apps/web/src/effortParDefaut.ts`), et la valeur ne s'applique qu'aux
+   * modèles qui la déclarent vraiment.
+   *
+   * `""` — le défaut — signifie « ne touche à rien » : l'effort continue de se
+   * reporter du fil qu'on regardait, exactement comme aujourd'hui. L'ajout du
+   * réglage ne change donc le comportement de personne tant qu'il n'est pas
+   * choisi.
+   *
+   * N'agit que sur les fils CRÉÉS ENSUITE : un fil ouvert garde le sien.
+   */
+  defaultReasoningEffort: TrimmedString.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
   defaultRuntimeMode: RuntimeMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
   ),
@@ -859,6 +879,9 @@ export const ClientSettingsPatch = Schema.Struct({
   confirmThreadArchive: Schema.optionalKey(Schema.Boolean),
   confirmThreadDelete: Schema.optionalKey(Schema.Boolean),
   changedFilesExpansion: Schema.optionalKey(ChangedFilesExpansion),
+  // Chaîne libre — les niveaux appartiennent aux modèles, pas à nous. Voir
+  // le commentaire du champ dans `ClientSettingsSchema`.
+  defaultReasoningEffort: Schema.optionalKey(TrimmedString),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   diffIgnoreWhitespace: Schema.optionalKey(Schema.Boolean),
   environmentIdentificationMode: Schema.optionalKey(EnvironmentIdentificationMode),

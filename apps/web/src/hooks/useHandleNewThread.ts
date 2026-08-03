@@ -5,10 +5,12 @@ import {
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { type ClientSettings, type RuntimeMode, type ScopedProjectRef } from "@t3tools/contracts";
+import { getProviderOptionDescriptors } from "@t3tools/shared/model";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import {
   markPromotedDraftThreadByRef,
+  type DraftId,
   type DraftThreadEnvMode,
   type DraftThreadState,
   useComposerDraftStore,
@@ -22,7 +24,13 @@ import {
 } from "../logicalProject";
 import { readThreadShell, useProjects, useThread } from "../state/entities";
 import { resolveNewDraftStartFromOrigin } from "../lib/chatThreadActions";
-import { primaryServerSettingsAtom } from "../state/server";
+import { primaryServerProvidersAtom, primaryServerSettingsAtom } from "../state/server";
+import {
+  deriveProviderInstanceEntries,
+  resolveDefaultProviderModelSelection,
+} from "../providerInstances";
+import { getProviderModelCapabilities } from "../providerModels";
+import { selectionAvecEffortParDefaut } from "../effortParDefaut";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
@@ -35,6 +43,10 @@ import { useClientSettings } from "./useSettings";
  */
 const selectDefaultRuntimeMode = (settings: ClientSettings): RuntimeMode =>
   settings.defaultRuntimeMode;
+
+/** Même raison que ci-dessus : un sélecteur stable, jamais une flèche en ligne. */
+const selectDefaultReasoningEffort = (settings: ClientSettings): string =>
+  settings.defaultReasoningEffort;
 
 /**
  * LE MODE D'UN FIL NEUF — une décision minuscule, isolée pour être éprouvée.
@@ -68,6 +80,12 @@ export function useNewThreadHandler() {
   // ouverts, qui gardent le leur — un réglage qui reconfigurerait à distance
   // une session en cours serait une surprise, pas une préférence.
   const defaultRuntimeMode = useClientSettings(selectDefaultRuntimeMode);
+  // L'effort de raisonnement des fils NEUFS. Même portée que le mode
+  // d'exécution — et même refus de toucher aux fils ouverts. Il lui faut en
+  // plus le catalogue des fournisseurs : on n'envoie un niveau à un modèle
+  // que s'il l'a lui-même déclaré (cf. effortParDefaut.ts).
+  const defaultReasoningEffort = useClientSettings(selectDefaultReasoningEffort);
+  const serverProviders = useAtomValue(primaryServerProvidersAtom);
   const router = useRouter();
   const getCurrentRouteTarget = useCallback(() => {
     const currentRouteParams = router.state.matches[router.state.matches.length - 1]?.params ?? {};
@@ -122,6 +140,53 @@ export function useNewThreadHandler() {
         : null;
       const carryModelSelection =
         composerModelSelection ?? carrySourceShell?.modelSelection ?? null;
+      /**
+       * L'effort de raisonnement du fil qu'on vient d'ouvrir, ramené au
+       * niveau choisi dans Réglages → Agent.
+       *
+       * Se lance APRÈS le report : le report écrit d'abord la sélection
+       * complète du fil regardé (modèle, fenêtre de contexte, palier), puis
+       * ce passage n'en corrige QUE l'effort. Le modèle continue de suivre le
+       * travail en cours ; seule la profondeur de réflexion revient au point
+       * de départ décidé une fois pour toutes.
+       *
+       * Ne fait rien si le réglage vaut « ne touche à rien », si le modèle
+       * n'offre pas ce niveau, ou s'il y est déjà — les trois refus vivent
+       * dans `selectionAvecEffortParDefaut`, avec leurs tests.
+       */
+      const ramenerAEffortParDefaut = (cible: DraftId): void => {
+        const brouillon = getComposerDraft(cible);
+        const instanceId = brouillon?.activeProvider ?? null;
+        const selectionDuBrouillon = instanceId
+          ? (brouillon?.modelSelectionByProvider[instanceId] ?? null)
+          : null;
+        // LE PREMIER FIL D'UNE INSTALLATION NEUVE n'a rien à reporter et aucun
+        // état « sticky » : son brouillon ne porte donc AUCUNE sélection, et
+        // sans ce repli le réglage resterait sans effet jusqu'au deuxième fil
+        // — inerte exactement là où on vient de le choisir. On résout alors la
+        // même sélection que le composeur afficherait de toute façon
+        // (`resolveDefaultProviderModelSelection`, dont la vocation est
+        // justement « a project or new thread »), et on n'écrit que si le
+        // niveau demandé s'y applique vraiment.
+        const selection =
+          selectionDuBrouillon === null
+            ? resolveDefaultProviderModelSelection(serverProviders, null)
+            : selectionDuBrouillon;
+        if (!selection) return;
+        const entree = deriveProviderInstanceEntries(serverProviders).find(
+          (candidate) => candidate.instanceId === selection.instanceId,
+        );
+        if (!entree) return;
+        const suivante = selectionAvecEffortParDefaut({
+          selection,
+          descripteurs: getProviderOptionDescriptors({
+            caps: getProviderModelCapabilities(entree.models, selection.model, entree.driverKind),
+            selections: selection.options,
+          }),
+          defaut: defaultReasoningEffort,
+        });
+        if (suivante) setModelSelection(cible, suivante, { replaceOptions: true });
+      };
       const carryRuntimeMode =
         carrySourceComposer?.runtimeMode ??
         carrySourceShell?.runtimeMode ??
@@ -211,6 +276,11 @@ export function useNewThreadHandler() {
                 replaceOptions: true,
               });
             }
+            // Le brouillon ressuscité est, pour l'utilisateur, un fil NEUF :
+            // il repart donc lui aussi à l'effort par défaut. Hors de ce
+            // bloc, en revanche, on ne touche à rien — le brouillon est déjà
+            // ouvert et son effort vient peut-être d'être changé au composeur.
+            ramenerAEffortParDefaut(reusableStoredDraftThread.draftId);
           }
           // The workspace context must also ride along here: when projectRef
           // targets a different physical member of the logical project,
@@ -305,6 +375,7 @@ export function useNewThreadHandler() {
           // whatever sticky state just wrote".
           setModelSelection(draftId, carryModelSelection, { replaceOptions: true });
         }
+        ramenerAEffortParDefaut(draftId);
 
         await router.navigate({
           to: "/draft/$draftId",
@@ -313,7 +384,23 @@ export function useNewThreadHandler() {
         });
       })();
     },
-    [getCurrentRouteTarget, primaryServerSettings, projectGroupingSettings, projects, router],
+    // `defaultRuntimeMode` et `defaultReasoningEffort` FONT PARTIE des
+    // dépendances, et ce n'est pas une précaution de style : le dépôt
+    // désactive `react-hooks/exhaustive-deps` (vite.config.ts). Un réglage
+    // oublié ici reste figé sur sa valeur d'ouverture — on choisit « Max »,
+    // les fils neufs continuent de partir sur l'ancienne valeur jusqu'au
+    // prochain changement de projet, sans un seul rouge. `defaultRuntimeMode`
+    // manquait depuis son ajout ; `effortParDefaut.test.ts` garde les deux.
+    [
+      defaultReasoningEffort,
+      defaultRuntimeMode,
+      getCurrentRouteTarget,
+      primaryServerSettings,
+      projectGroupingSettings,
+      projects,
+      router,
+      serverProviders,
+    ],
   );
 }
 

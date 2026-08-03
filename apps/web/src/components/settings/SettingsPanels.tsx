@@ -23,7 +23,6 @@ import {
   type BackgroundActivityProfile,
   type BackgroundActivitySettings,
   type DesktopUpdateChannel,
-  type RuntimeMode,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProviderInstanceConfig,
@@ -52,7 +51,6 @@ import {
   getBackgroundActivityPresetSettings,
   resolveServerBackgroundActivitySettings,
 } from "@t3tools/shared/backgroundActivitySettings";
-import { createModelSelection } from "@t3tools/shared/model";
 import * as Arr from "effect/Array";
 import * as Duration from "effect/Duration";
 import * as Equal from "effect/Equal";
@@ -70,8 +68,6 @@ import {
   isDesktopUpdateButtonDisabled,
   resolveDesktopUpdateButtonAction,
 } from "../../components/desktopUpdate.logic";
-import { ProviderModelPicker } from "../chat/ProviderModelPicker";
-import { TraitsPicker } from "../chat/TraitsPicker";
 import { envoyerNotificationDEssai } from "../chat/useNotificationsDeBureau";
 import {
   resolveEnvironmentIdentificationPillLabel,
@@ -87,15 +83,7 @@ import {
 } from "../../hooks/useSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
-import {
-  getCustomModelOptionsByInstance,
-  resolveAppModelSelectionState,
-} from "../../modelSelection";
-import {
-  applyProviderInstanceSettings,
-  deriveProviderInstanceEntries,
-  sortProviderInstanceEntries,
-} from "../../providerInstances";
+import { resolveAppModelSelectionState } from "../../modelSelection";
 import { ensureLocalApi, readLocalApi } from "../../localApi";
 import {
   primaryServerObservabilityAtom,
@@ -180,13 +168,6 @@ const CHANGED_FILES_EXPANSION_LABELS: Record<ChangedFilesExpansion, string> = {
   never: "Always collapsed",
 };
 
-const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
-  "approval-required": "Reads only",
-  "auto-accept-edits": "Edits this project",
-  auto: "Edits — self-approves",
-  "full-access": "Full access",
-};
-
 const THEME_OPTIONS = [
   {
     value: "system",
@@ -243,7 +224,6 @@ const ADVANCED_BACKGROUND_ACTIVITY_DESCRIPTION =
   "Uses custom background intervals with the selected shared power policy.";
 
 const PROVIDER_HEALTH_INTERVAL_STEP_SECONDS = 30;
-const DEFAULT_DRIVER_KIND = ProviderDriverKind.make("codex");
 const BACKGROUND_ACTIVITY_BOOLEAN_OVERRIDES: ReadonlyArray<{
   readonly key:
     | "pauseWhenHostLocked"
@@ -753,9 +733,13 @@ export function useSettingsRestore(onRestored?: () => void) {
         ? ["Prevent sleep while agents are running"]
         : []),
       ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
+      ...(settings.defaultReasoningEffort !== DEFAULT_UNIFIED_SETTINGS.defaultReasoningEffort
+        ? ["Default reasoning effort"]
+        : []),
     ],
     [
       isTextGenerationModelDirty,
+      settings.defaultReasoningEffort,
       isBackgroundActivityDirty,
       settings.autoOpenPlanSidebar,
       settings.confirmThreadArchive,
@@ -810,6 +794,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
       preventSleepWhileAgentsRunning: DEFAULT_UNIFIED_SETTINGS.preventSleepWhileAgentsRunning,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
+      defaultReasoningEffort: DEFAULT_UNIFIED_SETTINGS.defaultReasoningEffort,
     });
     onRestored?.();
   }, [changedSettingLabels, onRestored, setTheme, updateSettings]);
@@ -1283,7 +1268,6 @@ export function GeneralSettingsPanel() {
     readLastEnabledProjectGroupingMode(),
   );
   const observability = useAtomValue(primaryServerObservabilityAtom);
-  const serverProviders = useAtomValue(primaryServerProvidersAtom);
   const diagnosticsDescription = formatDiagnosticsDescription({
     localTracingEnabled: observability?.localTracingEnabled ?? false,
     otlpTracesEnabled: observability?.otlpTracesEnabled ?? false,
@@ -1292,28 +1276,6 @@ export function GeneralSettingsPanel() {
     otlpMetricsUrl: observability?.otlpMetricsUrl,
   });
 
-  const textGenerationModelSelection = resolveAppModelSelectionState(settings, serverProviders);
-  const textGenInstanceId = textGenerationModelSelection.instanceId;
-  const textGenModel = textGenerationModelSelection.model;
-  const textGenModelOptions = textGenerationModelSelection.options;
-  const textGenerationModelInstanceEntries = sortProviderInstanceEntries(
-    applyProviderInstanceSettings(deriveProviderInstanceEntries(serverProviders), settings),
-  );
-  const textGenInstanceEntry = textGenerationModelInstanceEntries.find(
-    (entry) => entry.instanceId === textGenInstanceId,
-  );
-  const textGenProvider: ProviderDriverKind =
-    textGenInstanceEntry?.driverKind ?? DEFAULT_DRIVER_KIND;
-  const textGenerationModelOptionsByInstance = getCustomModelOptionsByInstance(
-    settings,
-    serverProviders,
-    textGenInstanceId,
-    textGenModel,
-  );
-  const isTextGenerationModelDirty = !Equal.equals(
-    settings.textGenerationModelSelection ?? null,
-    DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection ?? null,
-  );
   const resolvedBackgroundActivity = resolveServerBackgroundActivitySettings(settings);
   const activeBackgroundActivityProfile = resolvedBackgroundActivity.profile;
   const backgroundActivityProfileOption = resolveBackgroundActivityProfileOption(settings);
@@ -1871,80 +1833,6 @@ export function GeneralSettingsPanel() {
             }
           />
         )}
-
-        <SettingsRow
-          {...searchableSetting("text-generation-model")}
-          description="Default model for generated text like thread titles and source control content. Source control settings can override it with a dedicated source control writer model."
-          resetAction={
-            isTextGenerationModelDirty ? (
-              <SettingResetButton
-                label="text generation model"
-                onClick={() =>
-                  updateSettings({
-                    textGenerationModelSelection:
-                      DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <div className="flex flex-wrap items-center justify-end gap-1.5">
-              <ProviderModelPicker
-                activeInstanceId={textGenInstanceId}
-                model={textGenModel}
-                lockedProvider={null}
-                instanceEntries={textGenerationModelInstanceEntries}
-                modelOptionsByInstance={textGenerationModelOptionsByInstance}
-                triggerVariant="outline"
-                triggerClassName="min-w-0 max-w-none shrink-0 text-foreground/90 hover:text-foreground"
-                onInstanceModelChange={(instanceId, model) => {
-                  updateSettings({
-                    textGenerationModelSelection: resolveAppModelSelectionState(
-                      {
-                        ...settings,
-                        textGenerationModelSelection: createModelSelection(instanceId, model),
-                      },
-                      serverProviders,
-                    ),
-                  });
-                }}
-              />
-              <TraitsPicker
-                provider={textGenProvider}
-                models={
-                  // Use the exact instance's models (rather than the
-                  // first-kind-match) so a custom text-gen instance like
-                  // `codex_personal` gets its own model list, not the
-                  // default Codex one.
-                  textGenInstanceEntry?.models ?? []
-                }
-                model={textGenModel}
-                prompt=""
-                onPromptChange={() => {}}
-                modelOptions={textGenModelOptions}
-                allowPromptInjectedEffort={false}
-                triggerVariant="outline"
-                triggerClassName="min-w-0 max-w-none shrink-0 text-foreground/90 hover:text-foreground"
-                onModelOptionsChange={(nextOptions) => {
-                  updateSettings({
-                    textGenerationModelSelection: resolveAppModelSelectionState(
-                      {
-                        ...settings,
-                        textGenerationModelSelection: createModelSelection(
-                          textGenInstanceId,
-                          textGenModel,
-                          nextOptions,
-                        ),
-                      },
-                      serverProviders,
-                    ),
-                  });
-                }}
-              />
-            </div>
-          }
-        />
       </SettingsSection>
 
       {/* Notifications SYSTÈME — la réponse au 01/08 : un agent qui attend une
@@ -1952,63 +1840,6 @@ export function GeneralSettingsPanel() {
           silence. La règle (quel évènement, focus → silence) vit et se teste
           dans useNotificationsDeBureau.ts ; ces trois interrupteurs ne font que
           la paramétrer. */}
-      {/* LE RÉGLAGE LE PLUS LOURD DE CONSÉQUENCES DE L'APPLICATION, et il
-          n'avait aucune page jusqu'au 03/08 : chaque fil neuf démarrait en
-          « full-access » sans que personne puisse changer ce départ.
-
-          Les libellés disent ce que l'agent PEUT FAIRE, en phrases — volé à
-          Codex, dont les modes s'écrivent « Can edit files, but only in this
-          workspace » plutôt que `workspace-write`. Chaque phrase est tirée du
-          mapping réel (ClaudeAdapter.ts:3636, CodexSessionRuntime.ts:270), pas
-          d'une intuition sur le nom du mode. */}
-      <SettingsSection title="Execution">
-        <SettingsRow
-          {...searchableSetting("default-runtime-mode")}
-          description="What a NEW thread is allowed to do before you touch anything. Threads already open keep their own mode."
-          resetAction={
-            settings.defaultRuntimeMode !== DEFAULT_UNIFIED_SETTINGS.defaultRuntimeMode ? (
-              <SettingResetButton
-                label="default execution mode"
-                onClick={() =>
-                  updateSettings({
-                    defaultRuntimeMode: DEFAULT_UNIFIED_SETTINGS.defaultRuntimeMode,
-                  })
-                }
-              />
-            ) : null
-          }
-          control={
-            <Select
-              value={settings.defaultRuntimeMode}
-              onValueChange={(value) =>
-                updateSettings({ defaultRuntimeMode: value as RuntimeMode })
-              }
-            >
-              {/* Le déclencheur reste COURT, le menu explique. Une phrase
-                  entière dans un bouton fermé serait illisible ; c'est au
-                  moment du CHOIX qu'on a besoin de la conséquence. */}
-              <SelectTrigger className="w-full sm:w-52" aria-label="Default execution mode">
-                <SelectValue>{RUNTIME_MODE_LABELS[settings.defaultRuntimeMode]}</SelectValue>
-              </SelectTrigger>
-              <SelectPopup align="end" alignItemWithTrigger={false}>
-                <SelectItem hideIndicator value="approval-required">
-                  Reads only — asks before any change
-                </SelectItem>
-                <SelectItem hideIndicator value="auto-accept-edits">
-                  Edits this project — asks for anything else
-                </SelectItem>
-                <SelectItem hideIndicator value="auto">
-                  Edits this project — approves its own requests
-                </SelectItem>
-                <SelectItem hideIndicator value="full-access">
-                  Full access — edits anything, runs anything
-                </SelectItem>
-              </SelectPopup>
-            </Select>
-          }
-        />
-      </SettingsSection>
-
       <SettingsSection title="Notifications">
         <SettingsRow
           {...searchableSetting("notify-agent-finished")}

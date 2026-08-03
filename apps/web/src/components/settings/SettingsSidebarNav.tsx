@@ -21,6 +21,7 @@ import {
   PaletteIcon,
   SearchIcon,
   Settings2Icon,
+  SlidersHorizontalIcon,
   XIcon,
 } from "lucide-react";
 import { useCanGoBack, useLocation, useNavigate } from "@tanstack/react-router";
@@ -53,6 +54,10 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/appearance": PaletteIcon,
   "/settings/keybindings": KeyboardIcon,
   "/settings/providers": BotIcon,
+  // Le curseur : Providers est le COMPTE (un robot), Agent est son RÉGLAGE.
+  // Deux robots côte à côte auraient rendu les deux entrées indiscernables au
+  // coup d'œil, qui est le seul usage d'une icône de navigation.
+  "/settings/agent": SlidersHorizontalIcon,
   "/settings/source-control": GitBranchIcon,
   "/settings/connections": Link2Icon,
   "/settings/voice": Mic2Icon,

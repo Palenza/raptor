@@ -1,9 +1,20 @@
+// @effect-diagnostics nodeBuiltinImport:off - Ce garde LIT les sources des panneaux : il lui faut le disque brut, pas une couche Effect.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 
-import { SETTINGS_SEARCH_ITEMS } from "./settingsSearch";
+import { SETTINGS_SEARCH_ITEMS, type SettingsSearchItem } from "./settingsSearch";
+
+/**
+ * Le catalogue vu comme une LISTE D'ENTRÉES, pas comme un tuple figé.
+ *
+ * `SETTINGS_SEARCH_ITEMS` est déclaré `as const` : son type est l'union des
+ * littéraux de chaque entrée, et `targetId` n'existe alors que sur celles qui
+ * en portent un. Lire `item.targetId` sur l'union entière ne compile pas —
+ * exactement le rouge que ce fichier laissait derrière lui le 03/08.
+ */
+const CATALOGUE: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
 
 /**
  * CHAQUE ANCRE PROMISE PAR LA RECHERCHE EXISTE VRAIMENT.
@@ -64,7 +75,7 @@ describe("les ancres de la recherche mènent quelque part", () => {
   });
 
   it("aucune entrée ne promet une ancre que personne ne rend", () => {
-    const orphelines = SETTINGS_SEARCH_ITEMS.filter(
+    const orphelines = CATALOGUE.filter(
       (item) =>
         !source.includes(`searchableSetting("${item.id}")`) && !source.includes(`id="${item.id}"`),
     ).map((item) => `${item.id} (« ${item.title} », ${item.to})`);
@@ -80,7 +91,7 @@ describe("les ancres de la recherche mènent quelque part", () => {
   });
 
   it("aucun targetId de repli ne pointe dans le vide", () => {
-    const morts = SETTINGS_SEARCH_ITEMS.filter((item) => item.targetId != null)
+    const morts = CATALOGUE.filter((item) => item.targetId != null)
       .filter(
         (item) =>
           !source.includes(`searchableSetting("${item.targetId}")`) &&

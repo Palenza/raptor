@@ -3,6 +3,7 @@ export type SettingsPath =
   | "/settings/appearance"
   | "/settings/keybindings"
   | "/settings/providers"
+  | "/settings/agent"
   | "/settings/source-control"
   | "/settings/connections"
   | "/settings/voice"
@@ -34,7 +35,12 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/general": "General",
   "/settings/appearance": "Appearance",
   "/settings/keybindings": "Keybindings",
+  // PROVIDERS puis AGENT, dans cet ordre et jamais l'inverse : Providers dit
+  // AVEC QUOI on se connecte (les comptes Claude, Codex, Cursor…), Agent dit
+  // COMMENT ces comptes se comportent une fois branchés. On règle un
+  // comportement après avoir branché le compte, pas avant.
   "/settings/providers": "Providers",
+  "/settings/agent": "Agent",
   "/settings/source-control": "Source Control",
   "/settings/connections": "Connections",
   "/settings/voice": "Voice",
@@ -135,11 +141,6 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
-    id: "text-generation-model",
-    title: "Text generation model",
-    to: "/settings/general",
-  },
-  {
     id: "changed-files-expansion",
     title: "Changed files expansion",
     to: "/settings/general",
@@ -151,29 +152,6 @@ export const SETTINGS_SEARCH_ITEMS = [
       "expand",
       "collapse",
       "verbosité",
-    ],
-  },
-  {
-    id: "default-runtime-mode",
-    title: "Default execution mode",
-    to: "/settings/general",
-    // « permission », « sandbox », « danger » : les mots que quelqu'un tape
-    // quand il s'inquiète de ce que l'agent a le droit de faire — jamais
-    // « mode d'exécution », qu'il ne connaît pas encore.
-    keywords: [
-      "permission",
-      "permissions",
-      "accès",
-      "access",
-      "sandbox",
-      "bac à sable",
-      "danger",
-      "sécurité",
-      "security",
-      "approbation",
-      "approval",
-      "full access",
-      "exécution",
     ],
   },
   {
@@ -246,10 +224,68 @@ export const SETTINGS_SEARCH_ITEMS = [
     title: "Providers",
     to: "/settings/providers",
   },
+  // ── Agent ───────────────────────────────────────────────────────────────
+  // Le comportement des agents, séparé des comptes qui les font tourner.
+  {
+    id: "default-reasoning-effort",
+    title: "Default reasoning effort",
+    to: "/settings/agent",
+    // « réflexion », « thinking », « ultrathink » : ce qu'on tape quand on
+    // cherche à faire réfléchir le modèle plus (ou moins) longtemps. Ni
+    // « reasoning » ni « effort » ici — ils vivent déjà dans le titre, que la
+    // recherche parcourt d'abord.
+    keywords: [
+      "raisonnement",
+      "réflexion",
+      "thinking",
+      "ultrathink",
+      "profondeur",
+      "niveau",
+      "cerveau",
+    ],
+  },
+  {
+    id: "default-runtime-mode",
+    title: "Default execution mode",
+    to: "/settings/agent",
+    // « permission », « sandbox », « danger » : les mots que quelqu'un tape
+    // quand il s'inquiète de ce que l'agent a le droit de faire — jamais
+    // « mode d'exécution », qu'il ne connaît pas encore.
+    keywords: [
+      "permission",
+      "permissions",
+      "accès",
+      "access",
+      "sandbox",
+      "bac à sable",
+      "danger",
+      "sécurité",
+      "security",
+      "approbation",
+      "approval",
+      "full access",
+      "exécution",
+    ],
+  },
+  {
+    id: "text-generation-model",
+    title: "Text generation model",
+    to: "/settings/agent",
+    keywords: ["titre", "title", "rôle", "role", "auxiliaire", "auxiliary"],
+  },
   {
     id: "source-control",
     title: "Source control",
     to: "/settings/source-control",
+  },
+  {
+    id: "source-control-writer-model",
+    title: "Source control writer model",
+    to: "/settings/source-control",
+    // Cherché depuis la page Agent, qui nomme ce rôle sans le régler : le
+    // réglage vit avec le style d'écriture qu'il sert, et une ancre morte
+    // enverrait la recherche sur une page ouverte au mauvais endroit.
+    keywords: ["commit", "branche", "branch", "rôle", "role", "auxiliaire", "auxiliary"],
   },
   {
     id: "remote-environments",
@@ -320,6 +356,22 @@ const MOTS_DES_SECTIONS: Readonly<Record<SettingsPath, ReadonlyArray<string>>> =
   ],
   "/settings/keybindings": ["raccourcis", "clavier", "touches", "shortcuts"],
   "/settings/providers": ["comptes", "claude", "codex", "cursor", "grok", "opencode", "quota"],
+  // Ni « agent » ni « agents » : le titre de la section les couvre déjà, et un
+  // mot-clé qui répète son titre n'est qu'un doublon (le banc l'interdit).
+  "/settings/agent": [
+    "modèle",
+    "model",
+    "modèles",
+    "models",
+    "comportement",
+    "behaviour",
+    "behavior",
+    "défauts",
+    "defaults",
+    "rôles",
+    "roles",
+    "effort",
+  ],
   "/settings/source-control": ["git", "github", "gitlab", "dépôt", "branche", "repo"],
   "/settings/connections": ["réseau", "network", "appairage", "pairing", "sessions", "accès"],
   "/settings/voice": ["dictée", "micro", "microphone", "parler", "transcription", "speech"],
