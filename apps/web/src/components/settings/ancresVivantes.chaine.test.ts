@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off - Ce garde LIT les sources des panneaux : il lui faut le disque brut, pas une couche Effect (même raison que ses deux voisins).
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
@@ -80,13 +81,19 @@ describe("les ancres de la recherche mènent quelque part", () => {
   });
 
   it("aucun targetId de repli ne pointe dans le vide", () => {
-    const morts = SETTINGS_SEARCH_ITEMS.filter((item) => item.targetId != null)
+    // `targetId` ne vit que sur CERTAINES entrées : le catalogue est une union
+    // de littéraux, pas un type uniforme. Y accéder à l'aveugle serait la
+    // supposition même que ce garde traque — on demande d'abord s'il est là.
+    const cibleDe = (item: (typeof SETTINGS_SEARCH_ITEMS)[number]): string | undefined =>
+      "targetId" in item ? item.targetId : undefined;
+
+    const morts = SETTINGS_SEARCH_ITEMS.map((item) => ({ item, cible: cibleDe(item) }))
+      .filter(({ cible }) => cible != null)
       .filter(
-        (item) =>
-          !source.includes(`searchableSetting("${item.targetId}")`) &&
-          !source.includes(`id="${item.targetId}"`),
+        ({ cible }) =>
+          !source.includes(`searchableSetting("${cible}")`) && !source.includes(`id="${cible}"`),
       )
-      .map((item) => `${item.id} → targetId « ${item.targetId} »`);
+      .map(({ item, cible }) => `${item.id} → targetId « ${cible} »`);
 
     expect(
       morts,
