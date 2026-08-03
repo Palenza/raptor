@@ -510,6 +510,54 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     ).toEqual([]);
   });
 
+  it("les TROIS autres formes de contrôle agissent aussi", () => {
+    // Le garde couvrait Switch, Select et Input. Restaient Checkbox,
+    // RadioGroup et Textarea — sept contrôles que rien ne regardait. Une
+    // règle qui ne couvre que trois formes sur six apprend surtout à
+    // contourner : il suffit de choisir la quatrième.
+    const AUTRES = {
+      Checkbox: /on(CheckedChange|Change)=/,
+      RadioGroup: /on(ValueChange|Change)=/,
+      Textarea: /on(Change|Blur|Input)=/,
+    } as const;
+
+    const morts: string[] = [];
+    let vus = 0;
+
+    for (const chemin of fichiers) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const [nom, motif] of Object.entries(AUTRES)) {
+        for (const { ligne, texte } of balises(contenu, nom)) {
+          vus += 1;
+          if (motif.test(texte)) continue;
+          // UNE EXCEPTION QUI N'EN EST PAS UNE : `readOnly` dit déjà que le
+          // champ n'attend rien. Trouvée sur un cas réel — l'URL d'appairage
+          // de `ConnectionsSettings`, qu'on sélectionne pour la copier. Lui
+          // reprocher l'absence de gestionnaire n'aurait aucun sens ; c'est
+          // même le bon patron, comme le `disabled` des boutons plus bas.
+          if (/\sreadOnly(\s|\/>|>|=)/.test(texte)) continue;
+          if (estAssume(lignes, ligne)) continue;
+          morts.push(`${chemin.slice(racine.length + 1)}:${ligne} → <${nom}>`);
+        }
+      }
+    }
+
+    expect(
+      vus,
+      `Le lecteur ne voit plus que ${vus} contrôle(s) — il en existait 7 le 03/08.`,
+    ).toBeGreaterThanOrEqual(5);
+
+    expect(
+      morts,
+      morts.length === 0
+        ? ""
+        : `Ces contrôles n'ont aucun gestionnaire :\n${morts.join("\n")}\n\n` +
+            `Si le champ ne sert qu'à MONTRER, marque-le « readOnly » — le garde le ` +
+            `comprend, et le lecteur aussi.`,
+    ).toEqual([]);
+  });
+
   it("aucun nombre n'est saisissable SANS BORNES", () => {
     // LA RÈGLE LA PLUS PROCHE DE LA LOI DU PROJET : « une limite sans mesure
     // est une mine ». Un champ `type="number"` sans `max` accepte 999 999 —
