@@ -10,6 +10,15 @@ import {
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 
+/**
+ * Garde des approbations au clavier : chiffres NUS, donc dangereux partout
+ * ailleurs. `pendingApproval` n'est vrai que le temps qu'une demande attende
+ * une réponse, et `!terminalFocus` rend la frappe au terminal — un « 1 » tapé
+ * dans un shell reste un « 1 ». Le reste (composeur, champs de recherche) est
+ * couvert au runtime par la garde de focus, côté web.
+ */
+const APPROBATION_EN_ATTENTE = "pendingApproval && !terminalFocus";
+
 type WhenToken =
   | { type: "identifier"; value: string }
   | { type: "not" }
@@ -55,6 +64,12 @@ export const DEFAULT_KEYBINDINGS: ReadonlyArray<KeybindingRule> = [
     command,
     when: "modelPickerOpen",
   })),
+  // Posées EN DERNIER : la résolution parcourt la liste à l'envers, donc
+  // pendant une approbation ces quatre-là passent avant tout le reste.
+  { key: "1", command: "approval.approveOnce", when: APPROBATION_EN_ATTENTE },
+  { key: "2", command: "approval.approveForSession", when: APPROBATION_EN_ATTENTE },
+  { key: "3", command: "approval.decline", when: APPROBATION_EN_ATTENTE },
+  { key: "esc", command: "approval.cancel", when: APPROBATION_EN_ATTENTE },
 ];
 
 function normalizeKeyToken(token: string): string {

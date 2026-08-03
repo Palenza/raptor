@@ -101,6 +101,7 @@ import { reprendreBrouillonDeDictee } from "./brouillonDeDictee";
 import { ProviderModelPicker } from "./ProviderModelPicker";
 import { type ComposerCommandItem, ComposerCommandMenu } from "./ComposerCommandMenu";
 import { ComposerPendingApprovalActions } from "./ComposerPendingApprovalActions";
+import { decisionDapprobationAuClavier, laFrappeAppartientAUnChamp } from "./approbationAuClavier";
 import { CompactComposerControlsMenu } from "./CompactComposerControlsMenu";
 import { ComposerPrimaryActions } from "./ComposerPrimaryActions";
 import { MicButton } from "./MicButton";
@@ -2640,6 +2641,59 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   ]);
 
   // ------------------------------------------------------------------
+  // Les approbations au clavier
+  // ------------------------------------------------------------------
+  //
+  // C'est l'interaction la plus fréquente du produit, et elle n'existait qu'à
+  // la souris : au milieu d'une session, les deux mains sur le clavier, il
+  // fallait aller viser un bouton pour dire « oui ».
+  //
+  // Les touches sont NUES (1, 2, 3, Échap). La garde de focus n'est donc pas
+  // un confort, c'est ce qui empêche d'avaler une frappe destinée à un champ ;
+  // le terminal, lui, est déjà écarté par la clause `when` du raccourci.
+  //
+  // L'écouteur ne vit QUE tant qu'une demande attend ET que les boutons sont à
+  // l'écran. Pendant une dictée le composeur est remplacé par l'overlay vocal :
+  // un raccourci qui agirait sur des boutons invisibles serait une surprise, et
+  // Échap appartient alors à l'annulation de la dictée (voir `onWindowKeyDown`,
+  // qui passe avant et pose `defaultPrevented`).
+  const approbationEnCoursDeReponse =
+    activePendingApproval !== null &&
+    respondingRequestIds.includes(activePendingApproval.requestId);
+  useEffect(() => {
+    if (!activePendingApproval || approbationEnCoursDeReponse || voiceIsActive) return;
+    const requestId = activePendingApproval.requestId;
+    const surFrappe = (event: globalThis.KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const decision = decisionDapprobationAuClavier({
+        commande: resolveShortcutCommand(event, keybindings, {
+          context: {
+            pendingApproval: true,
+            terminalFocus: isTerminalFocused(),
+            terminalOpen,
+          },
+        }),
+        approbationEnAttente: true,
+        frappeDansUnChamp: laFrappeAppartientAUnChamp(event.target),
+      });
+      if (!decision) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void onRespondToApproval(requestId, decision);
+    };
+    // En capture, comme les autres raccourcis du composeur.
+    window.addEventListener("keydown", surFrappe, true);
+    return () => window.removeEventListener("keydown", surFrappe, true);
+  }, [
+    activePendingApproval,
+    approbationEnCoursDeReponse,
+    keybindings,
+    onRespondToApproval,
+    terminalOpen,
+    voiceIsActive,
+  ]);
+
+  // ------------------------------------------------------------------
   // Callbacks: images
   // ------------------------------------------------------------------
   const addComposerImages = async (files: File[]) => {
@@ -3210,6 +3264,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                 <ComposerPendingApprovalActions
                   requestId={activePendingApproval.requestId}
                   isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
+                  keybindings={keybindings}
                   onRespondToApproval={onRespondToApproval}
                 />
               </div>
@@ -3634,6 +3689,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               <ComposerPendingApprovalActions
                 requestId={activePendingApproval.requestId}
                 isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
+                keybindings={keybindings}
                 onRespondToApproval={onRespondToApproval}
               />
             </div>
