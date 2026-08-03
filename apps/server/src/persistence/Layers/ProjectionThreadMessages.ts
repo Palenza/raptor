@@ -5,7 +5,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Struct from "effect/Struct";
-import { ChatAttachment } from "@t3tools/contracts";
+import { ChatAttachment, ProviderInstanceId, TrimmedNonEmptyString } from "@t3tools/contracts";
 
 import { toPersistenceSqlError } from "../Errors.ts";
 import {
@@ -21,6 +21,8 @@ const ProjectionThreadMessageDbRowSchema = ProjectionThreadMessage.mapFields(
   Struct.assign({
     isStreaming: Schema.Number,
     attachments: Schema.NullOr(Schema.fromJsonString(Schema.Array(ChatAttachment))),
+    model: Schema.NullOr(TrimmedNonEmptyString),
+    providerInstanceId: Schema.NullOr(ProviderInstanceId),
   }),
 );
 
@@ -37,6 +39,8 @@ function toProjectionThreadMessage(
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
     ...(row.attachments !== null ? { attachments: row.attachments } : {}),
+    ...(row.model !== null ? { model: row.model } : {}),
+    ...(row.providerInstanceId !== null ? { providerInstanceId: row.providerInstanceId } : {}),
   };
 }
 
@@ -48,6 +52,11 @@ const makeProjectionThreadMessageRepository = Effect.gen(function* () {
     execute: (row) => {
       const nextAttachmentsJson =
         row.attachments !== undefined ? JSON.stringify(row.attachments) : null;
+      // Provenance rides the completion write, long after the deltas that
+      // created the row — so an absent value means "this write does not
+      // know", and must never erase what an earlier write recorded.
+      const nextModel = row.model ?? null;
+      const nextProviderInstanceId = row.providerInstanceId ?? null;
       return sql`
         INSERT INTO projection_thread_messages (
           message_id,
@@ -58,7 +67,9 @@ const makeProjectionThreadMessageRepository = Effect.gen(function* () {
           attachments_json,
           is_streaming,
           created_at,
-          updated_at
+          updated_at,
+          model,
+          provider_instance_id
         )
         VALUES (
           ${row.messageId},
@@ -76,7 +87,23 @@ const makeProjectionThreadMessageRepository = Effect.gen(function* () {
           ),
           ${row.isStreaming ? 1 : 0},
           ${row.createdAt},
-          ${row.updatedAt}
+          ${row.updatedAt},
+          COALESCE(
+            ${nextModel},
+            (
+              SELECT model
+              FROM projection_thread_messages
+              WHERE message_id = ${row.messageId}
+            )
+          ),
+          COALESCE(
+            ${nextProviderInstanceId},
+            (
+              SELECT provider_instance_id
+              FROM projection_thread_messages
+              WHERE message_id = ${row.messageId}
+            )
+          )
         )
         ON CONFLICT (message_id)
         DO UPDATE SET
@@ -90,7 +117,12 @@ const makeProjectionThreadMessageRepository = Effect.gen(function* () {
           ),
           is_streaming = excluded.is_streaming,
           created_at = excluded.created_at,
-          updated_at = excluded.updated_at
+          updated_at = excluded.updated_at,
+          model = COALESCE(excluded.model, projection_thread_messages.model),
+          provider_instance_id = COALESCE(
+            excluded.provider_instance_id,
+            projection_thread_messages.provider_instance_id
+          )
       `;
     },
   });
@@ -109,7 +141,9 @@ const makeProjectionThreadMessageRepository = Effect.gen(function* () {
           attachments_json AS "attachments",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
-          updated_at AS "updatedAt"
+          updated_at AS "updatedAt",
+          model,
+          provider_instance_id AS "providerInstanceId"
         FROM projection_thread_messages
         WHERE message_id = ${messageId}
         LIMIT 1
@@ -130,7 +164,9 @@ const makeProjectionThreadMessageRepository = Effect.gen(function* () {
           attachments_json AS "attachments",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
-          updated_at AS "updatedAt"
+          updated_at AS "updatedAt",
+          model,
+          provider_instance_id AS "providerInstanceId"
         FROM projection_thread_messages
         WHERE thread_id = ${threadId}
         ORDER BY created_at ASC, message_id ASC

@@ -1057,11 +1057,19 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
     }
 
     case "thread.message.assistant.complete": {
-      yield* requireThread({
+      const thread = yield* requireThread({
         readModel,
         command,
         threadId: command.threadId,
       });
+      // Provenance is stamped here, at the one moment it is still true: the
+      // answer is finished and the thread has not yet moved on. The session's
+      // instance is preferred over the thread selection because a rate-limit
+      // rotation retargets the session first; the selection is the fallback
+      // for threads whose session record is already gone.
+      const providerInstanceId =
+        thread.session?.providerInstanceId ?? thread.modelSelection.instanceId;
+      const model = thread.modelSelection.model.trim();
       return {
         ...(yield* withEventBase({
           aggregateKind: "thread",
@@ -1079,6 +1087,8 @@ export const decideOrchestrationCommand = Effect.fn("decideOrchestrationCommand"
           streaming: false,
           createdAt: command.createdAt,
           updatedAt: command.createdAt,
+          ...(model.length > 0 ? { model } : {}),
+          providerInstanceId,
         },
       };
     }

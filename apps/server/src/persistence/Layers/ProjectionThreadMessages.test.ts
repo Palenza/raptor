@@ -1,4 +1,4 @@
-import { MessageId, ThreadId } from "@t3tools/contracts";
+import { MessageId, ProviderInstanceId, ThreadId } from "@t3tools/contracts";
 import { assert, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
@@ -109,6 +109,74 @@ layer("ProjectionThreadMessageRepository", (it) => {
       assert.equal(rows.length, 1);
       assert.equal(rows[0]?.text, "cleared");
       assert.deepEqual(rows[0]?.attachments, []);
+    }),
+  );
+
+  it.effect("keeps the recorded provenance when a later upsert omits it", () =>
+    Effect.gen(function* () {
+      // Provenance is written once, on the completion event. Anything that
+      // rewrites the row afterwards (a revert replay, a late projection pass)
+      // arrives without it and must not erase which account answered.
+      const repository = yield* ProjectionThreadMessageRepository;
+      const threadId = ThreadId.make("thread-provenance");
+      const messageId = MessageId.make("message-provenance");
+      const createdAt = "2026-02-28T19:20:00.000Z";
+
+      yield* repository.upsert({
+        messageId,
+        threadId,
+        turnId: null,
+        role: "assistant",
+        text: "answered",
+        isStreaming: false,
+        createdAt,
+        updatedAt: "2026-02-28T19:20:01.000Z",
+        model: "claude-opus-5",
+        providerInstanceId: ProviderInstanceId.make("claudeAgent_work"),
+      });
+
+      yield* repository.upsert({
+        messageId,
+        threadId,
+        turnId: null,
+        role: "assistant",
+        text: "answered",
+        isStreaming: false,
+        createdAt,
+        updatedAt: "2026-02-28T19:20:02.000Z",
+      });
+
+      const rows = yield* repository.listByThreadId({ threadId });
+      assert.equal(rows.length, 1);
+      assert.equal(rows[0]?.model, "claude-opus-5");
+      assert.equal(rows[0]?.providerInstanceId, ProviderInstanceId.make("claudeAgent_work"));
+    }),
+  );
+
+  it.effect("reads back no provenance for a message written without it", () =>
+    Effect.gen(function* () {
+      const repository = yield* ProjectionThreadMessageRepository;
+      const threadId = ThreadId.make("thread-no-provenance");
+      const messageId = MessageId.make("message-no-provenance");
+      const createdAt = "2026-02-28T19:30:00.000Z";
+
+      yield* repository.upsert({
+        messageId,
+        threadId,
+        turnId: null,
+        role: "assistant",
+        text: "historical answer",
+        isStreaming: false,
+        createdAt,
+        updatedAt: createdAt,
+      });
+
+      const rowById = yield* repository.getByMessageId({ messageId });
+      assert.equal(rowById._tag, "Some");
+      if (rowById._tag === "Some") {
+        assert.equal(rowById.value.model, undefined);
+        assert.equal(rowById.value.providerInstanceId, undefined);
+      }
     }),
   );
 });

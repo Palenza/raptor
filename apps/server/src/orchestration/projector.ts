@@ -464,6 +464,10 @@ export function projectEvent(
             streaming: payload.streaming,
             createdAt: payload.createdAt,
             updatedAt: payload.updatedAt,
+            ...(payload.model !== undefined ? { model: payload.model } : {}),
+            ...(payload.providerInstanceId !== undefined
+              ? { providerInstanceId: payload.providerInstanceId }
+              : {}),
           },
           event.type,
           "message",
@@ -485,6 +489,13 @@ export function projectEvent(
                     turnId: message.turnId,
                     ...(message.attachments !== undefined
                       ? { attachments: message.attachments }
+                      : {}),
+                    // Provenance arrives on the completion event, after the
+                    // deltas that created the row — absent means "this event
+                    // does not know", never "forget what was recorded".
+                    ...(message.model !== undefined ? { model: message.model } : {}),
+                    ...(message.providerInstanceId !== undefined
+                      ? { providerInstanceId: message.providerInstanceId }
                       : {}),
                   }
                 : entry,

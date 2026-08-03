@@ -12,6 +12,8 @@ import {
   OrchestrationThread,
   OrchestrationThreadDetailSnapshot,
   ProjectScript,
+  ProviderInstanceId,
+  TrimmedNonEmptyString,
   TurnId,
   type OrchestrationCheckpointSummary,
   type OrchestrationLatestTurn,
@@ -73,8 +75,21 @@ const ProjectionThreadMessageDbRowSchema = ProjectionThreadMessage.mapFields(
   Struct.assign({
     isStreaming: Schema.Number,
     attachments: Schema.NullOr(Schema.fromJsonString(Schema.Array(ChatAttachment))),
+    model: Schema.NullOr(TrimmedNonEmptyString),
+    providerInstanceId: Schema.NullOr(ProviderInstanceId),
   }),
 );
+
+/** Per-answer provenance, dropped when the row predates it. */
+function messageProvenanceFields(row: {
+  readonly model: string | null;
+  readonly providerInstanceId: ProviderInstanceId | null;
+}) {
+  return {
+    ...(row.model !== null ? { model: row.model } : {}),
+    ...(row.providerInstanceId !== null ? { providerInstanceId: row.providerInstanceId } : {}),
+  };
+}
 const ProjectionThreadProposedPlanDbRowSchema = ProjectionThreadProposedPlan;
 const ProjectionThreadDbRowSchema = ProjectionThread.mapFields(
   Struct.assign({
@@ -482,7 +497,9 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           attachments_json AS "attachments",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
-          updated_at AS "updatedAt"
+          updated_at AS "updatedAt",
+          model,
+          provider_instance_id AS "providerInstanceId"
         FROM projection_thread_messages
         ORDER BY thread_id ASC, created_at ASC, message_id ASC
       `,
@@ -919,7 +936,9 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
           attachments_json AS "attachments",
           is_streaming AS "isStreaming",
           created_at AS "createdAt",
-          updated_at AS "updatedAt"
+          updated_at AS "updatedAt",
+          model,
+          provider_instance_id AS "providerInstanceId"
         FROM projection_thread_messages
         WHERE thread_id = ${threadId}
         ORDER BY created_at ASC, message_id ASC
@@ -1192,6 +1211,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
                   streaming: row.isStreaming === 1,
                   createdAt: row.createdAt,
                   updatedAt: row.updatedAt,
+                  ...messageProvenanceFields(row),
                 });
                 messagesByThread.set(row.threadId, threadMessages);
               }
@@ -2185,6 +2205,7 @@ const makeProjectionSnapshotQuery = Effect.gen(function* () {
             streaming: row.isStreaming === 1,
             createdAt: row.createdAt,
             updatedAt: row.updatedAt,
+            ...messageProvenanceFields(row),
           };
           if (row.attachments !== null) {
             return Object.assign(message, { attachments: row.attachments });
