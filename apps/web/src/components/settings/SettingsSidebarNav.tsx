@@ -57,8 +57,6 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/connections": Link2Icon,
   "/settings/voice": Mic2Icon,
   "/settings/skills": SparklesIcon,
-  "/settings/beta": FlaskConicalIcon,
-  "/settings/theme": PaletteIcon,
   "/settings/tableau-local": GaugeIcon,
   "/settings/archived": ArchiveIcon,
 };

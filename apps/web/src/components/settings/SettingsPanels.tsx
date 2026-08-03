@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Link } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
-import { Fragment, useCallback, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import {
   defaultInstanceIdForDriver,
@@ -80,7 +80,11 @@ import {
 import { isElectron } from "../../env";
 import { buildHostedChannelSelectionUrl, type HostedAppChannel } from "../../hostedPairing";
 import { useTheme } from "../../hooks/useTheme";
-import { usePrimarySettings, useUpdatePrimarySettings } from "../../hooks/useSettings";
+import {
+  useClientSettings,
+  usePrimarySettings,
+  useUpdatePrimarySettings,
+} from "../../hooks/useSettings";
 import { useThreadActions } from "../../hooks/useThreadActions";
 import { useDesktopUpdateState } from "../../state/desktopUpdate";
 import {
@@ -121,6 +125,7 @@ import {
   NumberFieldInput,
 } from "../ui/number-field";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Popover, PopoverPopup, PopoverTrigger } from "../ui/popover";
@@ -155,6 +160,7 @@ import {
   SettingsSection,
   useRelativeTimeTick,
 } from "./settingsLayout";
+import { SpaceThemePanel } from "../sidebar/SpaceThemePanel";
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -629,6 +635,56 @@ function AboutVersionSection() {
         />
       ) : null}
     </>
+  );
+}
+
+/**
+ * Le champ « jours avant rangement automatique » — descendu du panneau Beta
+ * supprimé le 03/08, tel quel : il était déjà commenté et éprouvé, le
+ * réécrire n'aurait ajouté que du risque.
+ */
+const AUTO_SETTLE_MIN_DAYS = 1;
+const AUTO_SETTLE_MAX_DAYS = 90;
+const AUTO_SETTLE_DEFAULT_DAYS = 3;
+
+function AutoSettleDaysInput({
+  value,
+  onCommit,
+}: {
+  value: number;
+  onCommit: (days: number) => void;
+}) {
+  // Local draft so the field can be emptied mid-edit; the setting only moves
+  // on valid input and snaps back to the persisted value on blur.
+  const [draft, setDraft] = useState(String(value));
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  return (
+    <Input
+      type="number"
+      min={AUTO_SETTLE_MIN_DAYS}
+      max={AUTO_SETTLE_MAX_DAYS}
+      className="w-full sm:w-24"
+      value={draft}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        // Number(), not parseInt: "3.5" must be rejected (not truncated to a
+        // committed 3 while the field shows 3.5) — commit only when the
+        // persisted value matches the displayed one.
+        const parsed = Number(event.target.value);
+        if (
+          Number.isInteger(parsed) &&
+          parsed >= AUTO_SETTLE_MIN_DAYS &&
+          parsed <= AUTO_SETTLE_MAX_DAYS
+        ) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={() => setDraft(String(value))}
+      aria-label="Days of inactivity before auto-settle"
+    />
   );
 }
 
@@ -1192,6 +1248,23 @@ export function AppearanceSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      {/* LE THÈME DE LA SIDEBAR VIT ICI, plus dans son propre tiroir (03/08).
+       *
+       * « Theme » et « Appearance » étaient deux entrées de navigation pour
+       * la même question — à quoi ressemble l'app. Le fondateur l'a dit
+       * mot pour mot : « on avait dit qu'on ne prenait pas [Beta], ça n'a
+       * aucun sens ». Deux tiroirs pour un sujet, c'en est un de trop : on
+       * cherche « thème » et on doit deviner lequel des deux le porte. */}
+      <SettingsSection title={t("theme.sidebar.titre")}>
+        <p className="max-w-xl px-3 text-[13px] leading-[1.45] text-muted-foreground/80 sm:px-4">
+          Attrape le gros rond : la teinte suit ta main, les satellites s'accordent. Chaque espace
+          peut porter son propre thème.
+        </p>
+        <div className="flex justify-center px-3 py-4 sm:px-4">
+          <SpaceThemePanel />
+        </div>
+      </SettingsSection>
     </SettingsPageContainer>
   );
 }
@@ -1199,6 +1272,10 @@ export function AppearanceSettingsPanel() {
 export function GeneralSettingsPanel() {
   const settings = usePrimarySettings();
   const updateSettings = useUpdatePrimarySettings();
+  // Le rangement automatique des fils, descendu de « Beta » (03/08).
+  const sidebarAutoSettleAfterDays = useClientSettings(
+    (reglages) => reglages.sidebarAutoSettleAfterDays,
+  );
   const langueChoisie = useLangueStore((etat) => etat.langue);
   const setLangue = useLangueStore((etat) => etat.setLangue);
   const [backgroundActivityDialogOpen, setBackgroundActivityDialogOpen] = useState(false);
@@ -1760,6 +1837,40 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        {/* LES FILS QUI SE RANGENT SEULS — remontés du tiroir « Beta » le 03/08.
+         *
+         * Ils n'ont jamais été une expérience : ils décident quand un fil
+         * quitte ta liste. Leur place est ICI, à côté des autres réglages de
+         * fil (nouveaux fils, confirmations), pas derrière un onglet qui
+         * promet de l'instable. Un tiroir « Beta » qui ne contient plus rien
+         * d'expérimental apprend surtout à ne pas l'ouvrir. */}
+        <SettingsRow
+          title={searchableSetting("auto-settle-inactive-threads").title}
+          description="Threads with no activity for this long settle automatically. Threads on merged or closed PRs always settle."
+          control={
+            <Switch
+              checked={sidebarAutoSettleAfterDays !== null}
+              onCheckedChange={(checked) =>
+                updateSettings({
+                  sidebarAutoSettleAfterDays: checked ? AUTO_SETTLE_DEFAULT_DAYS : null,
+                })
+              }
+              aria-label="Auto-settle inactive threads"
+            />
+          }
+        />
+        {sidebarAutoSettleAfterDays === null ? null : (
+          <SettingsRow
+            title="Days of inactivity before auto-settle"
+            description="Any new activity un-settles a thread automatically."
+            control={
+              <AutoSettleDaysInput
+                value={sidebarAutoSettleAfterDays}
+                onCommit={(days) => updateSettings({ sidebarAutoSettleAfterDays: days })}
+              />
+            }
+          />
+        )}
 
         <SettingsRow
           {...searchableSetting("text-generation-model")}

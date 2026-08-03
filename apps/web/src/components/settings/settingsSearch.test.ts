@@ -135,7 +135,10 @@ describe("searchSettings", () => {
 
   it("ignore les accents dans les mots-clés comme dans les titres", () => {
     expect(searchSettings("dictee").some((item) => item.to === "/settings/voice")).toBe(true);
-    expect(searchSettings("theme").some((item) => item.to === "/settings/theme")).toBe(true);
+    // Theme a fusionné dans Appearance le 03/08 : chercher « theme » doit
+    // désormais mener LÀ, et ce test le prouve — un tiroir supprimé dont la
+    // recherche pointe encore le vide est pire que pas de recherche.
+    expect(searchSettings("theme").some((item) => item.to === "/settings/appearance")).toBe(true);
   });
 
   it("laisse le RÉGLAGE passer devant la section qui le contient", () => {

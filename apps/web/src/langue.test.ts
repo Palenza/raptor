@@ -136,7 +136,9 @@ describe("le câblage, qui doit survivre aux fusions de l'amont", () => {
   it("les textes migrés passent bien par le dictionnaire", () => {
     // Frontière de jeton, pas sous-chaîne : un renommage doit tomber.
     for (const [chemin, cle] of [
-      ["apps/web/src/components/settings/ThemeSettings.tsx", "theme.sidebar.titre"],
+      // ThemeSettings.tsx a fusionné dans Appearance le 03/08 (le tiroir « Theme »
+      // n'existe plus) : la clé vit maintenant dans le panneau qui l'affiche.
+      ["apps/web/src/components/settings/SettingsPanels.tsx", "theme.sidebar.titre"],
       ["apps/web/src/components/settings/VoiceSettingsPanel.tsx", "dictee.titre"],
       ["apps/web/src/components/settings/TableauLocalSettings.tsx", "tableau.acceptes"],
     ] as const) {

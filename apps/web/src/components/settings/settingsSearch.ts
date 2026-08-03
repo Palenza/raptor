@@ -7,8 +7,6 @@ export type SettingsPath =
   | "/settings/connections"
   | "/settings/voice"
   | "/settings/skills"
-  | "/settings/beta"
-  | "/settings/theme"
   | "/settings/tableau-local"
   | "/settings/archived";
 
@@ -40,10 +38,7 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/source-control": "Source Control",
   "/settings/connections": "Connections",
   "/settings/voice": "Voice",
-  // Après Voice et avant Beta : c'est un réglage établi, pas une expérience.
   "/settings/skills": "Skills",
-  "/settings/beta": "Beta",
-  "/settings/theme": "Theme",
   "/settings/tableau-local": "Tableau local",
   "/settings/archived": "Archive",
 };
@@ -264,12 +259,12 @@ export const SETTINGS_SEARCH_ITEMS = [
   {
     id: "sidebar-v2",
     title: "Sidebar v2",
-    to: "/settings/beta",
+    to: "/settings/general",
   },
   {
     id: "auto-settle-inactive-threads",
     title: "Auto-settle inactive threads",
-    to: "/settings/beta",
+    to: "/settings/general",
     targetId: "sidebar-v2",
   },
   {
@@ -305,16 +300,36 @@ export function searchableSetting(id: SettingsSearchItemId): {
  * rappelle dans quelle langue est écrit l'intitulé qu'il cherche.
  */
 const MOTS_DES_SECTIONS: Readonly<Record<SettingsPath, ReadonlyArray<string>>> = {
-  "/settings/general": ["général", "divers", "démarrage", "mises à jour", "updates"],
-  "/settings/appearance": ["apparence", "couleur", "police", "font", "verre", "glass"],
+  "/settings/general": [
+    "bêta",
+    "beta",
+    "expérimental",
+    "experimental",
+    "général",
+    "divers",
+    "démarrage",
+    "mises à jour",
+    "updates",
+  ],
+  "/settings/appearance": [
+    "thème",
+    "theme",
+    "couleurs",
+    "espace",
+    "space",
+    "apparence",
+    "couleur",
+    "police",
+    "font",
+    "verre",
+    "glass",
+  ],
   "/settings/keybindings": ["raccourcis", "clavier", "touches", "shortcuts"],
   "/settings/providers": ["comptes", "claude", "codex", "cursor", "grok", "opencode", "quota"],
   "/settings/source-control": ["git", "github", "gitlab", "dépôt", "branche", "repo"],
   "/settings/connections": ["réseau", "network", "appairage", "pairing", "sessions", "accès"],
   "/settings/voice": ["dictée", "micro", "microphone", "parler", "transcription", "speech"],
   "/settings/skills": ["compétences", "capacités"],
-  "/settings/beta": ["bêta", "expérimental", "experimental"],
-  "/settings/theme": ["thème", "couleurs", "espace", "space"],
   "/settings/tableau-local": ["usine", "affiliation", "palenza", "dashboard"],
   "/settings/archived": ["archive", "archivés", "fils rangés"],
 };
