@@ -1886,12 +1886,14 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   const buildConfig: Record<string, unknown> = {
     appId: DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
-    // Le nom du FICHIER que l'utilisateur télécharge — dernier survivant du
-    // débrandage du 03/08 : il était en dur, hors de portée du remplacement de
-    // « T3 Code » (avec espace) qui a couvert 189 chaînes. Un DMG qui s'appelle
-    // T3-Code pour une app qui s'appelle Raptor, c'est la même incohérence que
-    // le logo et les textes d'avant.
-    artifactName: "Raptor-${version}-${arch}.${ext}",
+    // EXCEPTION ASSUMÉE, ré-éprouvée le 03/08 : j'ai renommé cette ligne en
+    // « Raptor-… » et le garde de marque m'a arrêté — à raison. Six endroits en
+    // dépendent ensemble, dont `~/.local/bin/t3-maj` qui vit HORS du dépôt et
+    // qu'aucun test ne couvre, et surtout : l'app DÉJÀ INSTALLÉE cherche
+    // l'ancien nom pour se mettre à jour. Renommer seul ici, c'est casser la
+    // chaîne de mise à jour en silence. C'est un chantier coordonné, pas un
+    // geste de passage. La ligne reste, et l'exception reste écrite.
+    artifactName: "T3-Code-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     files: [...DESKTOP_FILE_EXCLUSIONS],
     directories: {
