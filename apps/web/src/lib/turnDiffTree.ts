@@ -110,6 +110,44 @@ export function summarizeTurnDiffStats(files: ReadonlyArray<TurnDiffFileChange>)
   );
 }
 
+/**
+ * Le diff CUMULÉ du fil : la somme des tours, jamais le dernier d'entre eux.
+ *
+ * Chaque checkpoint porte le delta d'UN tour — le serveur diffe le checkpoint
+ * d'avant contre celui d'après (`CheckpointReactor`, `diffCheckpoints`) — donc
+ * additionner les tours redonne bien « ce que ce fil a écrit depuis le début »,
+ * sans jamais compter deux fois un fichier retouché à trois reprises.
+ *
+ * Un revert élague côté serveur les checkpoints postérieurs au tour visé
+ * (`projector.ts`, `thread.reverted`) : la somme redescend d'elle-même, et le
+ * client n'a pas à savoir qu'un revert a eu lieu. C'est la raison pour laquelle
+ * cette fonction ne connaît QUE l'addition.
+ *
+ * La BORNE, nommée pour qu'elle ne se découvre pas en la heurtant : la
+ * projection ne retient que les 500 derniers checkpoints d'un fil
+ * (`MAX_THREAD_CHECKPOINTS`, projector.ts). Au-delà, ce total est celui des
+ * 500 derniers TOURS, pas du fil entier. Aucune UI d'ici ne voit plus loin —
+ * les cartes « fichiers modifiés » lisent déjà ce même tableau tronqué.
+ *
+ * Le paramètre est structurel exprès : un `TurnDiffSummary` entre sans
+ * conversion, et un test entre avec trois lignes au lieu d'un checkpoint
+ * complet (turnId, checkpointRef, status, completedAt…).
+ */
+export function summarizeThreadDiffStats(
+  turns: ReadonlyArray<{ readonly files: ReadonlyArray<TurnDiffFileChange> }>,
+): TurnDiffStat {
+  return turns.reduce<TurnDiffStat>(
+    (acc, turn) => {
+      const stat = summarizeTurnDiffStats(turn.files);
+      return {
+        additions: acc.additions + stat.additions,
+        deletions: acc.deletions + stat.deletions,
+      };
+    },
+    { additions: 0, deletions: 0 },
+  );
+}
+
 export function buildTurnDiffTree(files: ReadonlyArray<TurnDiffFileChange>): TurnDiffTreeNode[] {
   const root: MutableDirectoryNode = {
     name: "",

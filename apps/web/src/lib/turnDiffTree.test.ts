@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { buildTurnDiffTree, summarizeTurnDiffStats } from "./turnDiffTree";
+import {
+  buildTurnDiffTree,
+  summarizeThreadDiffStats,
+  summarizeTurnDiffStats,
+} from "./turnDiffTree";
 
 describe("summarizeTurnDiffStats", () => {
   it("sums only files with numeric additions/deletions", () => {
@@ -11,6 +15,51 @@ describe("summarizeTurnDiffStats", () => {
     ]);
 
     expect(stat).toEqual({ additions: 8, deletions: 3 });
+  });
+});
+
+describe("summarizeThreadDiffStats", () => {
+  const premierTour = {
+    files: [
+      { path: "README.md", kind: "modified", additions: 3, deletions: 1 },
+      { path: "src/index.ts", kind: "modified", additions: 5, deletions: 2 },
+    ],
+  };
+  const deuxiemeTour = {
+    files: [{ path: "src/index.ts", kind: "modified", additions: 10, deletions: 4 }],
+  };
+
+  it("sums every turn of the thread, not just the last one", () => {
+    // Le même fichier retouché deux fois compte ses DEUX passages : chaque
+    // checkpoint porte le delta d'un tour, jamais l'état cumulé du fichier.
+    expect(summarizeThreadDiffStats([premierTour, deuxiemeTour])).toEqual({
+      additions: 18,
+      deletions: 7,
+    });
+  });
+
+  // Le total à zéro est ce qui fait DISPARAÎTRE le compteur de l'en-tête ;
+  // le masquage lui-même se prouve au rendu, dans ChatHeader.test.tsx.
+  it("stays at zero when no turn wrote a line", () => {
+    expect(summarizeThreadDiffStats([])).toEqual({ additions: 0, deletions: 0 });
+    expect(
+      summarizeThreadDiffStats([
+        { files: [] },
+        { files: [{ path: "docs/notes.md", kind: "modified", additions: 0, deletions: 0 }] },
+      ]),
+    ).toEqual({ additions: 0, deletions: 0 });
+  });
+
+  it("grows when a new turn lands", () => {
+    const apresUnTour = summarizeThreadDiffStats([premierTour]);
+    const apresDeuxTours = summarizeThreadDiffStats([premierTour, deuxiemeTour]);
+    const apresUnTourVide = summarizeThreadDiffStats([premierTour, deuxiemeTour, { files: [] }]);
+
+    expect(apresUnTour).toEqual({ additions: 8, deletions: 3 });
+    expect(apresDeuxTours).toEqual({ additions: 18, deletions: 7 });
+    // Un tour qui n'écrit rien ne bouge pas le compteur — mais il ne le remet
+    // pas à zéro non plus : le total est celui du FIL, pas du dernier tour.
+    expect(apresUnTourVide).toEqual(apresDeuxTours);
   });
 });
 

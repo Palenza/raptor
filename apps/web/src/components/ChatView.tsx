@@ -209,6 +209,7 @@ import {
   formatElementContextLabel,
 } from "../lib/elementContext";
 import { appendPreviewAnnotationPrompt } from "../lib/previewAnnotation";
+import { summarizeThreadDiffStats } from "../lib/turnDiffTree";
 import { appendReviewCommentsToPrompt, type ReviewCommentContext } from "../reviewCommentContext";
 import { environmentCatalog } from "../connection/catalog";
 import { selectThreadTerminalUiState, useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -2514,6 +2515,13 @@ function ChatViewContent(props: ChatViewProps) {
     }
     return byMessageId;
   }, [turnDiffSummaries]);
+  // Le total du fil se recalcule sur la RÉVISION DES TOURS, pas sur le rendu :
+  // la dépendance est le tableau de checkpoints, qui ne change d'identité qu'au
+  // moment où un tour dépose son diff — jamais à chaque delta de streaming.
+  const threadDiffStat = useMemo(
+    () => summarizeThreadDiffStats(turnDiffSummaries),
+    [turnDiffSummaries],
+  );
   const revertTurnCountByUserMessageId = useMemo(() => {
     const byUserMessageId = new Map<MessageId, number>();
     for (let index = 0; index < timelineEntries.length; index += 1) {
@@ -6326,7 +6334,10 @@ function ChatViewContent(props: ChatViewProps) {
             availableEditors={availableEditors}
             rightPanelOpen={rightPanelOpen}
             gitCwd={gitCwd}
+            threadDiffAdditions={threadDiffStat.additions}
+            threadDiffDeletions={threadDiffStat.deletions}
             onNewThreadInProject={handleNewThreadInActiveProject}
+            onOpenThreadDiff={addDiffSurface}
             onRunProjectScript={runProjectScript}
             onAddProjectScript={saveProjectScript}
             onUpdateProjectScript={updateProjectScript}
