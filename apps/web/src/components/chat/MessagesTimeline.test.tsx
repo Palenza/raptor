@@ -1,4 +1,11 @@
-import { CheckpointRef, EnvironmentId, MessageId, TurnId } from "@t3tools/contracts";
+import {
+  CheckpointRef,
+  EnvironmentId,
+  MessageId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  TurnId,
+} from "@t3tools/contracts";
 import { createRef, type ReactNode, type Ref } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -221,6 +228,90 @@ function buildUserTimelineEntry(text: string) {
     },
   };
 }
+
+const PROVENANCE_TURN_ID = TurnId.make("turn-provenance");
+const PROVENANCE_COMPLETED_AT = "2026-03-17T19:12:50.000Z";
+
+/** One configured account named "Claude (work)", offering "Opus 5". */
+function buildProvenanceProviderInstances() {
+  return [
+    {
+      instanceId: ProviderInstanceId.make("claudeAgent_work"),
+      driver: ProviderDriverKind.make("claudeAgent"),
+      displayName: "Claude (work)",
+      enabled: true,
+      installed: true,
+      version: null,
+      status: "ready" as const,
+      auth: { status: "authenticated" as const },
+      checkedAt: MESSAGE_CREATED_AT,
+      models: [{ slug: "claude-opus-5", name: "Opus 5", isCustom: false, capabilities: null }],
+      slashCommands: [],
+      skills: [],
+    },
+  ];
+}
+
+function renderAssistantAnswer(
+  message: Partial<{ model: string; providerInstanceId: ProviderInstanceId }>,
+) {
+  return renderToStaticMarkup(
+    <MessagesTimeline
+      {...buildProps()}
+      latestTurn={{
+        turnId: PROVENANCE_TURN_ID,
+        state: "completed",
+        startedAt: MESSAGE_CREATED_AT,
+        completedAt: PROVENANCE_COMPLETED_AT,
+      }}
+      providerInstances={buildProvenanceProviderInstances()}
+      timelineEntries={[
+        {
+          id: "entry-assistant-provenance",
+          kind: "message",
+          createdAt: MESSAGE_CREATED_AT,
+          message: {
+            id: MessageId.make("message-assistant-provenance"),
+            role: "assistant",
+            text: "Done.",
+            turnId: PROVENANCE_TURN_ID,
+            createdAt: MESSAGE_CREATED_AT,
+            updatedAt: PROVENANCE_COMPLETED_AT,
+            streaming: false,
+            ...message,
+          },
+        },
+      ]}
+    />,
+  );
+}
+
+describe("MessagesTimeline answer provenance", () => {
+  it("names the model, the account and the elapsed under the answer", () => {
+    const markup = renderAssistantAnswer({
+      model: "claude-opus-5",
+      providerInstanceId: ProviderInstanceId.make("claudeAgent_work"),
+    });
+
+    expect(markup).toContain("Opus 5 · Claude (work) · 22s");
+  });
+
+  it("prints an unknown account id verbatim rather than hiding which account answered", () => {
+    const markup = renderAssistantAnswer({
+      model: "claude-opus-5",
+      providerInstanceId: ProviderInstanceId.make("claudeAgent_retired"),
+    });
+
+    expect(markup).toContain("claude-opus-5 · claudeAgent_retired · 22s");
+  });
+
+  it("shows no provenance for answers recorded before it existed", () => {
+    const markup = renderAssistantAnswer({});
+
+    expect(markup).not.toContain("·");
+    expect(markup).toContain("Done.");
+  });
+});
 
 describe("MessagesTimeline", () => {
   it("uses the larger leading inset only when the top fade is enabled", () => {

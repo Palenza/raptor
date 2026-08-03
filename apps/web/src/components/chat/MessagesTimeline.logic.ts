@@ -166,6 +166,8 @@ export type MessagesTimelineRow =
       showAssistantMeta: boolean;
       showAssistantCopyButton: boolean;
       assistantCopyStreaming: boolean;
+      /** Same elapsed the fold row prints, reused for the provenance line. */
+      assistantTurnDuration?: string | undefined;
       assistantTurnDiffSummary?: TurnDiffSummary | undefined;
       revertTurnCount?: number | undefined;
     }
@@ -203,6 +205,27 @@ export function computeMessageDurationStart(
 
 export function normalizeCompactToolLabel(value: string): string {
   return value.replace(/\s+(?:complete|completed)\s*$/i, "").trim();
+}
+
+/**
+ * The provenance footer under an answer: which model wrote it, on which
+ * account, in how long.
+ *
+ * Every part is optional and each is dropped on its own. Answers written
+ * before provenance was recorded carry none, and printing a placeholder for
+ * them would claim knowledge the transcript does not have — so an empty line
+ * is `null`, and the row renders nothing at all.
+ */
+export function formatAssistantProvenance(parts: {
+  readonly model?: string | undefined;
+  readonly account?: string | undefined;
+  readonly duration?: string | undefined;
+}): string | null {
+  const segments = [parts.model, parts.account, parts.duration].flatMap((part) => {
+    const trimmed = part?.trim();
+    return trimmed ? [trimmed] : [];
+  });
+  return segments.length > 0 ? segments.join(" · ") : null;
 }
 
 export function resolveAssistantMessageCopyState({
@@ -279,29 +302,24 @@ export function deriveUnsettledTurnId(
   return isSettled ? null : latestTurn.turnId;
 }
 
-/**
- * Settled turns fold their commentary and tool activity behind a
- * "Worked for ..." row anchored at the turn's first foldable entry; the
- * terminal assistant message stays visible below the fold.
- */
-function deriveTurnFolds(input: {
+interface TurnGroup {
+  entries: Array<TimelineEntry>;
+  terminalEntry: Extract<TimelineEntry, { kind: "message" }> | null;
+  hasStreamingMessage: boolean;
+  /**
+   * The user message that kicked the turn off. Entry timestamps alone
+   * undercount the duration (the first entry appears only once the
+   * provider starts producing output), and a turn cut short by a steer may
+   * hold a single instantaneous commentary message.
+   */
+  startBoundary: string | null;
+}
+
+/** Everything the timeline shows for one turn, keyed by that turn's id. */
+function groupTimelineEntriesByTurn(input: {
   timelineEntries: ReadonlyArray<TimelineEntry>;
   terminalAssistantMessageIds: ReadonlySet<string>;
-  latestTurn: TimelineLatestTurn | null;
-  unsettledTurnId: TurnId | null;
-}): ReadonlyMap<string, TurnFold> {
-  interface TurnGroup {
-    entries: Array<TimelineEntry>;
-    terminalEntry: Extract<TimelineEntry, { kind: "message" }> | null;
-    hasStreamingMessage: boolean;
-    /**
-     * The user message that kicked the turn off. Entry timestamps alone
-     * undercount the duration (the first entry appears only once the
-     * provider starts producing output), and a turn cut short by a steer may
-     * hold a single instantaneous commentary message.
-     */
-    startBoundary: string | null;
-  }
+}): ReadonlyMap<TurnId, TurnGroup> {
   const groupsByTurnId = new Map<TurnId, TurnGroup>();
 
   let pendingUserBoundary: string | null = null;
@@ -344,8 +362,62 @@ function deriveTurnFolds(input: {
     }
   }
 
+  return groupsByTurnId;
+}
+
+/**
+ * How long each turn took, formatted once.
+ *
+ * The fold row titles itself with this ("Worked for 22s") and the answer's
+ * provenance line reprints it, so both must be the same number — a second
+ * elapsed computation would eventually disagree with the first.
+ */
+function deriveTurnDurations(input: {
+  groupsByTurnId: ReadonlyMap<TurnId, TurnGroup>;
+  latestTurn: TimelineLatestTurn | null;
+}): ReadonlyMap<TurnId, string> {
+  const durationByTurnId = new Map<TurnId, string>();
+  for (const [turnId, group] of input.groupsByTurnId) {
+    const firstEntry = group.entries[0];
+    const lastEntry = group.entries.at(-1);
+    if (!firstEntry || !lastEntry) {
+      continue;
+    }
+    // A turn cut short by a steer leaves trailing work entries behind its
+    // terminal message — take whichever ended last.
+    const lastEntryEnd =
+      lastEntry.kind === "message" ? lastEntry.message.updatedAt : lastEntry.createdAt;
+    const elapsedMs =
+      input.latestTurn?.turnId === turnId &&
+      input.latestTurn.startedAt &&
+      input.latestTurn.completedAt
+        ? computeElapsedMs(input.latestTurn.startedAt, input.latestTurn.completedAt)
+        : computeElapsedMs(
+            group.startBoundary ?? firstEntry.createdAt,
+            maxIsoTimestamp(group.terminalEntry?.message.updatedAt ?? null, lastEntryEnd) ??
+              lastEntryEnd,
+          );
+    if (elapsedMs === null) {
+      continue;
+    }
+    durationByTurnId.set(turnId, formatDuration(elapsedMs));
+  }
+  return durationByTurnId;
+}
+
+/**
+ * Settled turns fold their commentary and tool activity behind a
+ * "Worked for ..." row anchored at the turn's first foldable entry; the
+ * terminal assistant message stays visible below the fold.
+ */
+function deriveTurnFolds(input: {
+  groupsByTurnId: ReadonlyMap<TurnId, TurnGroup>;
+  durationByTurnId: ReadonlyMap<TurnId, string>;
+  latestTurn: TimelineLatestTurn | null;
+  unsettledTurnId: TurnId | null;
+}): ReadonlyMap<string, TurnFold> {
   const foldsByAnchorEntryId = new Map<string, TurnFold>();
-  for (const [turnId, group] of groupsByTurnId) {
+  for (const [turnId, group] of input.groupsByTurnId) {
     if (turnId === input.unsettledTurnId) {
       continue;
     }
@@ -363,28 +435,13 @@ function deriveTurnFolds(input: {
     }
 
     const firstEntry = group.entries[0];
-    const lastEntry = group.entries.at(-1);
-    if (!firstEntry || !lastEntry) {
+    if (!firstEntry) {
       continue;
     }
 
     const isLatestInterruptedTurn =
       input.latestTurn?.turnId === turnId && input.latestTurn.state === "interrupted";
-    // A turn cut short by a steer leaves trailing work entries behind its
-    // terminal message — take whichever ended last.
-    const lastEntryEnd =
-      lastEntry.kind === "message" ? lastEntry.message.updatedAt : lastEntry.createdAt;
-    const elapsedMs =
-      input.latestTurn?.turnId === turnId &&
-      input.latestTurn.startedAt &&
-      input.latestTurn.completedAt
-        ? computeElapsedMs(input.latestTurn.startedAt, input.latestTurn.completedAt)
-        : computeElapsedMs(
-            group.startBoundary ?? firstEntry.createdAt,
-            maxIsoTimestamp(group.terminalEntry?.message.updatedAt ?? null, lastEntryEnd) ??
-              lastEntryEnd,
-          );
-    const duration = elapsedMs !== null ? formatDuration(elapsedMs) : null;
+    const duration = input.durationByTurnId.get(turnId) ?? null;
     const label = isLatestInterruptedTurn
       ? duration
         ? `You stopped after ${duration}`
@@ -424,9 +481,17 @@ export function deriveMessagesTimelineRows(input: {
     input.latestTurn ?? null,
     input.runningTurnId ?? null,
   );
-  const foldsByAnchorEntryId = deriveTurnFolds({
+  const groupsByTurnId = groupTimelineEntriesByTurn({
     timelineEntries: input.timelineEntries,
     terminalAssistantMessageIds,
+  });
+  const durationByTurnId = deriveTurnDurations({
+    groupsByTurnId,
+    latestTurn: input.latestTurn ?? null,
+  });
+  const foldsByAnchorEntryId = deriveTurnFolds({
+    groupsByTurnId,
+    durationByTurnId,
     latestTurn: input.latestTurn ?? null,
     unsettledTurnId,
   });
@@ -554,6 +619,10 @@ export function deriveMessagesTimelineRows(input: {
       showAssistantMeta,
       showAssistantCopyButton: showAssistantMeta,
       assistantCopyStreaming: timelineEntry.message.streaming || assistantTurnStillInProgress,
+      assistantTurnDuration:
+        showAssistantMeta && timelineEntry.message.turnId
+          ? durationByTurnId.get(timelineEntry.message.turnId)
+          : undefined,
       assistantTurnDiffSummary:
         timelineEntry.message.role === "assistant"
           ? input.turnDiffSummaryByAssistantMessageId.get(timelineEntry.message.id)
@@ -634,6 +703,7 @@ function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean
         a.showAssistantMeta === bm.showAssistantMeta &&
         a.showAssistantCopyButton === bm.showAssistantCopyButton &&
         a.assistantCopyStreaming === bm.assistantCopyStreaming &&
+        a.assistantTurnDuration === bm.assistantTurnDuration &&
         a.assistantTurnDiffSummary === bm.assistantTurnDiffSummary &&
         a.revertTurnCount === bm.revertTurnCount
       );

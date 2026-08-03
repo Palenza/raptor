@@ -922,6 +922,12 @@ const makeOrchestrationProjectionPipeline = Effect.fn("makeOrchestrationProjecti
             isStreaming: event.payload.streaming,
             createdAt: previousMessage?.createdAt ?? event.payload.createdAt,
             updatedAt: event.payload.updatedAt,
+            // Only the completion event carries provenance; the repository
+            // keeps the recorded value when a later write omits it.
+            ...(event.payload.model !== undefined ? { model: event.payload.model } : {}),
+            ...(event.payload.providerInstanceId !== undefined
+              ? { providerInstanceId: event.payload.providerInstanceId }
+              : {}),
           });
           return;
         }

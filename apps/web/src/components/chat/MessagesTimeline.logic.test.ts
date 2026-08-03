@@ -3,6 +3,7 @@ import {
   computeStableMessagesTimelineRows,
   computeMessageDurationStart,
   deriveMessagesTimelineRows,
+  formatAssistantProvenance,
   normalizeCompactToolLabel,
   resolveAssistantMessageCopyState,
 } from "./MessagesTimeline.logic";
@@ -257,6 +258,28 @@ describe("resolveAssistantMessageCopyState", () => {
       text: "Interim thought",
       visible: false,
     });
+  });
+});
+
+describe("formatAssistantProvenance", () => {
+  it("joins model, account and duration with a middle dot", () => {
+    expect(
+      formatAssistantProvenance({
+        model: "Opus 5",
+        account: "Claude (work)",
+        duration: "22s",
+      }),
+    ).toBe("Opus 5 · Claude (work) · 22s");
+  });
+
+  it("drops each missing part instead of printing a placeholder", () => {
+    expect(formatAssistantProvenance({ model: "Opus 5", duration: "22s" })).toBe("Opus 5 · 22s");
+    expect(formatAssistantProvenance({ account: "Claude (work)" })).toBe("Claude (work)");
+  });
+
+  it("returns null when nothing is known, so the row renders no footer", () => {
+    expect(formatAssistantProvenance({})).toBeNull();
+    expect(formatAssistantProvenance({ model: "   ", account: undefined })).toBeNull();
   });
 });
 
@@ -539,6 +562,96 @@ describe("deriveMessagesTimelineRows", () => {
     expect(
       expandedRows.find((row) => row.kind === "turn-fold" && row.expanded === true),
     ).toBeDefined();
+
+    // One elapsed, two places: the fold titles itself with it and the answer's
+    // provenance footer reprints it. A second computation would drift.
+    const assistantRow = collapsedRows.find(
+      (row): row is Extract<(typeof collapsedRows)[number], { kind: "message" }> =>
+        row.kind === "message" && row.message.id === ("assistant-final" as never),
+    );
+    expect(assistantRow?.assistantTurnDuration).toBe("22s");
+    expect(foldRow?.label).toBe(`Worked for ${assistantRow?.assistantTurnDuration}`);
+  });
+
+  it("times a turn that has nothing to fold, so its answer still shows how long it took", () => {
+    // No commentary, no tool calls — nothing is hidden, so no fold row exists.
+    // The provenance footer is then the only place the elapsed can appear.
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        {
+          id: "user-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:00Z",
+          message: {
+            id: "user-1" as never,
+            role: "user" as const,
+            text: "quick question",
+            turnId: null,
+            createdAt: "2026-01-01T00:00:00Z",
+            updatedAt: "2026-01-01T00:00:00Z",
+            streaming: false,
+          },
+        },
+        {
+          id: "assistant-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:03Z",
+          message: {
+            id: "assistant-1" as never,
+            role: "assistant" as const,
+            text: "quick answer",
+            turnId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:03Z",
+            updatedAt: "2026-01-01T00:00:04Z",
+            streaming: false,
+          },
+        },
+      ],
+      isWorking: false,
+      activeTurnStartedAt: null,
+      turnDiffSummaryByAssistantMessageId: new Map(),
+      revertTurnCountByUserMessageId: new Map(),
+    });
+
+    expect(rows.some((row) => row.kind === "turn-fold")).toBe(false);
+    const assistantRow = rows.find(
+      (row): row is Extract<(typeof rows)[number], { kind: "message" }> =>
+        row.kind === "message" && row.message.role === "assistant",
+    );
+    expect(assistantRow?.assistantTurnDuration).toBe("4.0s");
+  });
+
+  it("withholds the duration while the turn is still running", () => {
+    const rows = deriveMessagesTimelineRows({
+      timelineEntries: [
+        {
+          id: "assistant-entry",
+          kind: "message",
+          createdAt: "2026-01-01T00:00:03Z",
+          message: {
+            id: "assistant-1" as never,
+            role: "assistant" as const,
+            text: "still writing",
+            turnId: "turn-1" as never,
+            createdAt: "2026-01-01T00:00:03Z",
+            updatedAt: "2026-01-01T00:00:04Z",
+            streaming: true,
+          },
+        },
+      ],
+      runningTurnId: "turn-1" as never,
+      isWorking: true,
+      activeTurnStartedAt: "2026-01-01T00:00:00Z",
+      turnDiffSummaryByAssistantMessageId: new Map(),
+      revertTurnCountByUserMessageId: new Map(),
+    });
+
+    const assistantRow = rows.find(
+      (row): row is Extract<(typeof rows)[number], { kind: "message" }> =>
+        row.kind === "message" && row.message.role === "assistant",
+    );
+    expect(assistantRow?.showAssistantMeta).toBe(false);
+    expect(assistantRow?.assistantTurnDuration).toBeUndefined();
   });
 
   it("derives a sane duration for a steer-superseded turn with one instant commentary message", () => {

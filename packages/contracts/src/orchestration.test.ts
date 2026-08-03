@@ -11,6 +11,7 @@ import {
   OrchestrationGetFullThreadDiffInput,
   OrchestrationGetTurnDiffInput,
   OrchestrationLatestTurn,
+  OrchestrationMessage,
   ProjectCreatedPayload,
   ProjectMetaUpdatedPayload,
   OrchestrationProposedPlan,
@@ -18,6 +19,7 @@ import {
   OrchestrationThread,
   OrchestrationThreadShell,
   ProjectCreateCommand,
+  ThreadMessageSentPayload,
   ThreadMetaUpdatedPayload,
   ThreadTurnStartCommand,
   ThreadCreatedPayload,
@@ -37,6 +39,8 @@ const decodeThreadTurnStartRequestedPayload = Schema.decodeUnknownEffect(
   ThreadTurnStartRequestedPayload,
 );
 const decodeOrchestrationLatestTurn = Schema.decodeUnknownEffect(OrchestrationLatestTurn);
+const decodeOrchestrationMessage = Schema.decodeUnknownEffect(OrchestrationMessage);
+const decodeThreadMessageSentPayload = Schema.decodeUnknownEffect(ThreadMessageSentPayload);
 const decodeOrchestrationProposedPlan = Schema.decodeUnknownEffect(OrchestrationProposedPlan);
 const decodeOrchestrationSession = Schema.decodeUnknownEffect(OrchestrationSession);
 const decodeOrchestrationThread = Schema.decodeUnknownEffect(OrchestrationThread);
@@ -788,6 +792,66 @@ it.effect("decodes orchestration session runtime mode defaults", () =>
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
     assert.strictEqual(parsed.runtimeMode, DEFAULT_RUNTIME_MODE);
+  }),
+);
+
+// ── Per-answer provenance ────────────────────────────────────────────
+//
+// Which model wrote an answer, and which account it ran on, are stamped on
+// the message when it completes. Both are optional: the whole transcript
+// history predates them, and a thread that cannot decode its own past is a
+// worse failure than a footer that says nothing.
+
+it.effect("decodes an assistant message that predates provenance", () =>
+  Effect.gen(function* () {
+    const parsed = yield* decodeOrchestrationMessage({
+      id: "message-1",
+      role: "assistant",
+      text: "hello",
+      turnId: "turn-1",
+      streaming: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+    });
+    assert.strictEqual(parsed.model, undefined);
+    assert.strictEqual(parsed.providerInstanceId, undefined);
+  }),
+);
+
+it.effect("preserves the model and account that produced an answer", () =>
+  Effect.gen(function* () {
+    const parsed = yield* decodeOrchestrationMessage({
+      id: "message-2",
+      role: "assistant",
+      text: "hello",
+      turnId: "turn-2",
+      streaming: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      model: "claude-opus-5",
+      providerInstanceId: "claudeAgent_work",
+    });
+    assert.strictEqual(parsed.model, "claude-opus-5");
+    assert.strictEqual(parsed.providerInstanceId, ProviderInstanceId.make("claudeAgent_work"));
+  }),
+);
+
+it.effect("carries provenance on the message-sent payload", () =>
+  Effect.gen(function* () {
+    const parsed = yield* decodeThreadMessageSentPayload({
+      threadId: "thread-1",
+      messageId: "message-3",
+      role: "assistant",
+      text: "",
+      turnId: "turn-3",
+      streaming: false,
+      createdAt: "2026-01-01T00:00:00.000Z",
+      updatedAt: "2026-01-01T00:00:00.000Z",
+      model: "gpt-5",
+      providerInstanceId: "codex_personal",
+    });
+    assert.strictEqual(parsed.model, "gpt-5");
+    assert.strictEqual(parsed.providerInstanceId, ProviderInstanceId.make("codex_personal"));
   }),
 );
 

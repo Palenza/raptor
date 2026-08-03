@@ -243,6 +243,26 @@ export type OrchestrationProject = typeof OrchestrationProject.Type;
 export const OrchestrationMessageRole = Schema.Literals(["user", "assistant", "system"]);
 export type OrchestrationMessageRole = typeof OrchestrationMessageRole.Type;
 
+/**
+ * Provenance of one assistant answer: which model wrote it, and which
+ * configured provider instance (account) it was billed to.
+ *
+ * Recorded when the answer completes rather than read from the thread at
+ * render time, because both can change under a live thread — the account
+ * rotates on rate limits and the model can be swapped mid-conversation. A
+ * transcript that resolved provenance from current thread state would
+ * silently re-attribute every past answer to whatever is selected now.
+ *
+ * Both fields are optional: messages written before this existed carry
+ * neither, and clients render nothing rather than guessing.
+ */
+const MessageProvenanceFields = {
+  /** Model selection in force when the answer completed. */
+  model: Schema.optional(TrimmedNonEmptyString),
+  /** Provider instance (account) that produced the answer. */
+  providerInstanceId: Schema.optional(ProviderInstanceId),
+} as const;
+
 export const OrchestrationMessage = Schema.Struct({
   id: MessageId,
   role: OrchestrationMessageRole,
@@ -252,6 +272,7 @@ export const OrchestrationMessage = Schema.Struct({
   streaming: Schema.Boolean,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  ...MessageProvenanceFields,
 });
 export type OrchestrationMessage = typeof OrchestrationMessage.Type;
 
@@ -1096,6 +1117,7 @@ export const ThreadMessageSentPayload = Schema.Struct({
   streaming: Schema.Boolean,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  ...MessageProvenanceFields,
 });
 
 export const ThreadTurnStartRequestedPayload = Schema.Struct({

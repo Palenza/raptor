@@ -2,7 +2,9 @@ import {
   REASONING_ACTIVITY_KIND,
   type EnvironmentId,
   type MessageId,
+  type ProviderInstanceId,
   type ScopedThreadRef,
+  type ServerProvider,
   type ServerProviderSkill,
   type TurnId,
 } from "@t3tools/contracts";
@@ -72,6 +74,7 @@ import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
   deriveUnsettledTurnId,
+  formatAssistantProvenance,
   normalizeCompactToolLabel,
   resolveAssistantMessageCopyState,
   resolveTimelineIsAtEnd,
@@ -116,6 +119,8 @@ import {
   textContainsInlineTerminalContextLabels,
 } from "./userMessageTerminalContexts";
 import { SkillInlineText } from "./SkillInlineText";
+import { getTriggerDisplayModelName } from "./providerIconUtils";
+import { deriveProviderInstanceEntries } from "../../providerInstances";
 import { formatWorkspaceRelativePath } from "../../filePathDisplay";
 import {
   buildReviewCommentRenderablePatch,
@@ -139,6 +144,11 @@ const selectChangedFilesExpansion = (settings: ClientSettings): ChangedFilesExpa
 // components (WorkingTimer, LiveElapsed) handle it.
 // ---------------------------------------------------------------------------
 
+interface ProviderInstanceLabels {
+  readonly displayName: string;
+  readonly modelNameBySlug: ReadonlyMap<string, string>;
+}
+
 interface TimelineRowSharedState {
   timestampFormat: TimestampFormat;
   routeThreadKey: string;
@@ -147,6 +157,13 @@ interface TimelineRowSharedState {
   resolvedTheme: "light" | "dark";
   workspaceRoot: string | undefined;
   skills: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+  /**
+   * Configured accounts, indexed for the provenance footer under each answer.
+   * An answer stores the instance id it ran on; this turns that routing key
+   * into the name the user gave the account, and its model slug into the
+   * label the model picker shows.
+   */
+  providerInstancesById: ReadonlyMap<ProviderInstanceId, ProviderInstanceLabels>;
   activeThreadEnvironmentId: EnvironmentId;
   onRevertUserMessage: (messageId: MessageId) => void;
   onImageExpand: (preview: ExpandedImagePreview) => void;
@@ -191,6 +208,7 @@ const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
 const TIMELINE_LIST_FADE_HEADER = <div className="h-10 sm:h-12" />;
 const TIMELINE_LIST_FOOTER = <div className="h-3 sm:h-4" />;
 const EMPTY_TIMELINE_SKILLS: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">> = [];
+const EMPTY_TIMELINE_PROVIDER_INSTANCES: ReadonlyArray<ServerProvider> = [];
 
 // ---------------------------------------------------------------------------
 // Props (public API)
@@ -217,6 +235,8 @@ interface MessagesTimelineProps {
   timestampFormat: TimestampFormat;
   workspaceRoot: string | undefined;
   skills?: ReadonlyArray<Pick<ServerProviderSkill, "name" | "displayName">>;
+  /** Configured accounts, used to name the account each answer ran on. */
+  providerInstances?: ReadonlyArray<ServerProvider>;
   anchorMessageId: MessageId | null;
   onAnchorReady: (messageId: MessageId, anchorIndex: number) => void;
   onAnchorSizeChanged: (messageId: MessageId, size: number) => void;
@@ -253,6 +273,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   timestampFormat,
   workspaceRoot,
   skills = EMPTY_TIMELINE_SKILLS,
+  providerInstances = EMPTY_TIMELINE_PROVIDER_INSTANCES,
   anchorMessageId,
   onAnchorReady,
   onAnchorSizeChanged,
@@ -519,6 +540,22 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     return galerie;
   }, [timelineEntries]);
 
+  const providerInstancesById = useMemo(
+    () =>
+      new Map(
+        deriveProviderInstanceEntries(providerInstances).map((entry) => [
+          entry.instanceId,
+          {
+            displayName: entry.displayName,
+            modelNameBySlug: new Map(
+              entry.models.map((model) => [model.slug, getTriggerDisplayModelName(model)]),
+            ),
+          } satisfies ProviderInstanceLabels,
+        ]),
+      ),
+    [providerInstances],
+  );
+
   const sharedState = useMemo<TimelineRowSharedState>(
     () => ({
       timestampFormat,
@@ -528,6 +565,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       resolvedTheme,
       workspaceRoot,
       skills,
+      providerInstancesById,
       activeThreadEnvironmentId,
       onRevertUserMessage,
       onImageExpand,
@@ -544,6 +582,7 @@ export const MessagesTimeline = memo(function MessagesTimeline({
       resolvedTheme,
       workspaceRoot,
       skills,
+      providerInstancesById,
       activeThreadEnvironmentId,
       onRevertUserMessage,
       onImageExpand,
@@ -1166,6 +1205,7 @@ function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mess
           <div className="mt-1.5 flex items-center gap-2 text-xs tabular-nums opacity-0 transition-opacity duration-200 focus-within:opacity-100 group-hover/assistant:opacity-100">
             <AssistantCopyButton row={row} />
             <SecondAvisButton row={row} />
+            <AssistantProvenance row={row} />
             {!row.message.streaming && (
               <Tooltip>
                 <TooltipTrigger
@@ -1183,6 +1223,39 @@ function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "mess
       </div>
     </>
   );
+}
+
+/**
+ * Who answered, in one discreet line: model, account, elapsed.
+ *
+ * The account is the part a thread cannot reconstruct later — a rate-limit
+ * rotation moves the conversation to another account mid-thread, and once it
+ * has moved, nothing in the transcript still says which one wrote what. So
+ * this reads the provenance stored on the message itself, never the thread's
+ * current selection.
+ *
+ * Every part is independently optional: answers from before provenance was
+ * recorded show nothing rather than a guess, and an unknown instance id is
+ * printed verbatim rather than dropped — a slug the user can look up beats
+ * silence about which account they were billed for.
+ */
+function AssistantProvenance({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {
+  const ctx = use(TimelineRowCtx);
+  const { model, providerInstanceId } = row.message;
+  const instance = providerInstanceId
+    ? ctx.providerInstancesById.get(providerInstanceId)
+    : undefined;
+  const line = formatAssistantProvenance({
+    model: model ? (instance?.modelNameBySlug.get(model) ?? model) : undefined,
+    account: providerInstanceId ? (instance?.displayName ?? providerInstanceId) : undefined,
+    duration: row.assistantTurnDuration,
+  });
+
+  if (line === null) {
+    return null;
+  }
+
+  return <p className="min-w-0 truncate text-muted-foreground text-xs tabular-nums">{line}</p>;
 }
 
 function AssistantCopyButton({ row }: { row: Extract<TimelineRow, { kind: "message" }> }) {

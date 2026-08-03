@@ -10,7 +10,9 @@ import {
   ChatAttachment,
   MessageId,
   OrchestrationMessageRole,
+  ProviderInstanceId,
   ThreadId,
+  TrimmedNonEmptyString,
   TurnId,
   IsoDateTime,
 } from "@t3tools/contracts";
@@ -31,6 +33,10 @@ export const ProjectionThreadMessage = Schema.Struct({
   isStreaming: Schema.Boolean,
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  /** Model that wrote this answer. Absent on rows projected before provenance existed. */
+  model: Schema.optional(TrimmedNonEmptyString),
+  /** Provider instance (account) that produced this answer. */
+  providerInstanceId: Schema.optional(ProviderInstanceId),
 });
 export type ProjectionThreadMessage = typeof ProjectionThreadMessage.Type;
 
