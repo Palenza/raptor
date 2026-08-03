@@ -476,6 +476,89 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     ).toEqual([]);
   });
 
+  it("aucun champ de saisie n'avale ce qu'on y tape", () => {
+    // Même règle que les interrupteurs et les listes, sur la troisième forme
+    // de contrôle. 22 champs vivaient dans ce dossier le 03/08 sans qu'aucun
+    // garde ne les regarde.
+    const avales: string[] = [];
+    let vus = 0;
+
+    for (const chemin of fichiers) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const { ligne, texte } of balises(contenu, "Input")) {
+        vus += 1;
+        // `onBlur` compte : un champ de nombre qui ne valide qu'à la sortie
+        // est un choix légitime — il évite de rejeter « 1 » pendant qu'on
+        // tape « 12 ».
+        if (/on(Change|Blur|ValueChange|Input)=/.test(texte)) continue;
+        if (estAssume(lignes, ligne)) continue;
+        avales.push(`${chemin.slice(racine.length + 1)}:${ligne}`);
+      }
+    }
+
+    expect(
+      vus,
+      `Le lecteur ne voit plus que ${vus} champ(s) de saisie — il en existait 22 le 03/08.`,
+    ).toBeGreaterThanOrEqual(15);
+
+    expect(
+      avales,
+      avales.length === 0
+        ? ""
+        : `Ces champs acceptent la frappe et n'en font RIEN :\n${avales.join("\n")}`,
+    ).toEqual([]);
+  });
+
+  it("aucun nombre n'est saisissable SANS BORNES", () => {
+    // LA RÈGLE LA PLUS PROCHE DE LA LOI DU PROJET : « une limite sans mesure
+    // est une mine ». Un champ `type="number"` sans `max` accepte 999 999 —
+    // le navigateur ne bronche pas, et la seule barrière est une validation
+    // invisible qui refuse en silence. C'est le cas trouvé le 03/08 dans
+    // `VoiceSettingsPanel` : plancher présent, plafond nulle part.
+    //
+    // La borne n'est pas là pour brider : c'est un FIL-PIÈGE, posé au-delà de
+    // tout usage sain. Ce qu'elle garantit, c'est qu'un nombre atteignable se
+    // VOIT — le champ affiche ses bornes, la flèche s'arrête, et personne ne
+    // découvre la limite en se faisant refuser sans explication.
+    const sansBornes: string[] = [];
+    let numeriques = 0;
+
+    for (const chemin of fichiers) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const { ligne, texte } of balises(contenu, "Input")) {
+        if (!/type="number"/.test(texte)) continue;
+        numeriques += 1;
+        const manque = [
+          ...(/\bmin=/.test(texte) ? [] : ["min"]),
+          ...(/\bmax=/.test(texte) ? [] : ["max"]),
+        ];
+        if (manque.length === 0) continue;
+        if (estAssume(lignes, ligne)) continue;
+        sansBornes.push(
+          `${chemin.slice(racine.length + 1)}:${ligne} → il manque ${manque.join(" et ")}`,
+        );
+      }
+    }
+
+    expect(
+      numeriques,
+      `Le lecteur ne voit plus aucun champ numérique — il en existait 3 le 03/08. ` +
+        `Un zéro ici rendrait ce test vert sans avoir rien jugé.`,
+    ).toBeGreaterThanOrEqual(2);
+
+    expect(
+      sansBornes,
+      sansBornes.length === 0
+        ? ""
+        : `Ces nombres se saisissent sans bornes visibles :\n${sansBornes.join("\n")}\n\n` +
+            `Pose les deux, larges — un fil-piège, pas un carcan. Sans elles, la ` +
+            `seule limite est une validation qui refuse en silence, et l'utilisateur ` +
+            `ne sait ni pourquoi ni où elle est.`,
+    ).toEqual([]);
+  });
+
   it("le lecteur d'attributs sait vraiment lire un gestionnaire", () => {
     // Même précaution que partout ailleurs ici : un extracteur cassé rendrait
     // `null` sur tout, `estInerte` ne serait jamais appelé, et le test suivant

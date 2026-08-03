@@ -61,6 +61,7 @@ import {
   downloadKey,
   formatModelBytes,
   indexDownloadStates,
+  MINUTES_DE_VEILLE_MAX,
   minutesDeVeilleValides,
   modelSearchMatches,
   modelSizeLabel,
@@ -592,6 +593,11 @@ export function VoiceSettingsPanel() {
                 <Input
                   type="number"
                   min={1}
+                  // La borne haute EXISTAIT dans la validation et ne se voyait
+                  // nulle part : le navigateur laissait taper 999 999, et le
+                  // champ se contentait de refuser en silence. Une limite
+                  // atteignable est une limite qu'on doit VOIR.
+                  max={MINUTES_DE_VEILLE_MAX}
                   className="w-24"
                   disabled={!veilleGouvernee(settings.voice.engine).actif}
                   aria-label={t("dictee.arret")}
