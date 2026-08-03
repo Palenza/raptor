@@ -481,8 +481,9 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     // `null` sur tout, `estInerte` ne serait jamais appelé, et le test suivant
     // passerait au vert en n'ayant rien lu. On éprouve donc l'outil AVANT de
     // s'en servir — sur les deux formes qui l'auraient cassé naïvement.
-    expect(valeurAttribut(`<Switch onCheckedChange={(v) => patch({ a: v })} />`, "onCheckedChange"))
-      .toBe("(v) => patch({ a: v })");
+    expect(
+      valeurAttribut(`<Switch onCheckedChange={(v) => patch({ a: v })} />`, "onCheckedChange"),
+    ).toBe("(v) => patch({ a: v })");
     expect(valeurAttribut(`<Switch checked={x} />`, "onCheckedChange")).toBe(null);
 
     // Et le juge lui-même, sur les formes du vide et sur une vraie.

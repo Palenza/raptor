@@ -22,7 +22,7 @@ const enArrierePlan = {
   fenetreRegardee: false,
   permissionAccordee: true,
   reglages: toutActive,
-      sons: sonsMeles,
+  sons: sonsMeles,
 };
 
 describe("aviserOuSeTaire", () => {
