@@ -15,6 +15,7 @@ import ProjectScriptsControl, {
   type ProjectScriptActionResult,
 } from "../ProjectScriptsControl";
 import { OpenInPicker } from "./OpenInPicker";
+import { DiffStatLabel, hasNonZeroStat } from "./DiffStatLabel";
 import { usePrimaryEnvironmentId } from "../../state/environments";
 import { useT3ProjectFileScripts } from "~/hooks/useT3ProjectFileScripts";
 import { ProjectFavicon } from "../ProjectFavicon";
@@ -34,7 +35,18 @@ interface ChatHeaderProps {
   availableEditors: ReadonlyArray<EditorId>;
   rightPanelOpen: boolean;
   gitCwd: string | null;
+  /**
+   * Le diff cumulé du fil arrive en DEUX NOMBRES, pas en objet.
+   *
+   * `ChatHeader` est un `memo`, et son intérêt est de ne pas se redessiner à
+   * chaque delta de streaming. Un objet `{additions, deletions}` recalculé en
+   * amont changerait d'identité à chaque révision du fil et ferait tomber le
+   * memo en silence — deux nombres se comparent par valeur et le memo tient.
+   */
+  threadDiffAdditions: number;
+  threadDiffDeletions: number;
   onNewThreadInProject: () => void;
+  onOpenThreadDiff: () => void;
   onRunProjectScript: (script: ProjectScript) => void;
   onAddProjectScript: (input: NewProjectScriptInput) => Promise<ProjectScriptActionResult>;
   onUpdateProjectScript: (
@@ -70,7 +82,10 @@ export const ChatHeader = memo(function ChatHeader({
   availableEditors,
   rightPanelOpen,
   gitCwd,
+  threadDiffAdditions,
+  threadDiffDeletions,
   onNewThreadInProject,
+  onOpenThreadDiff,
   onRunProjectScript,
   onAddProjectScript,
   onUpdateProjectScript,
@@ -133,6 +148,34 @@ export const ChatHeader = memo(function ChatHeader({
           <TooltipPopup side="top">{activeThreadTitle}</TooltipPopup>
         </Tooltip>
       </div>
+      {/* Le diff cumulé du fil, en permanence : « qu'est-ce que ça a touché ? »
+          se répondait jusqu'ici en OUVRANT le panneau de diffs, et le total
+          n'existait que par tour. Il tient entre le titre et les contrôles —
+          assez près du titre pour se lire comme son sous-titre, et il
+          disparaît entièrement à +0/−0 pour ne pas occuper un fil qui n'a
+          encore rien écrit. */}
+      {hasNonZeroStat({ additions: threadDiffAdditions, deletions: threadDiffDeletions }) && (
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                data-chat-header-thread-diff
+                aria-label={`Open diffs: ${threadDiffAdditions} additions, ${threadDiffDeletions} deletions in this thread`}
+                onClick={onOpenThreadDiff}
+                className="inline-flex shrink-0 cursor-pointer items-center rounded-sm text-[11px] opacity-80 transition-opacity hover:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring"
+              />
+            }
+          >
+            <DiffStatLabel
+              additions={threadDiffAdditions}
+              deletions={threadDiffDeletions}
+              layout="inline"
+            />
+          </TooltipTrigger>
+          <TooltipPopup side="top">All changes in this thread</TooltipPopup>
+        </Tooltip>
+      )}
       <div
         data-chat-header-actions
         className={cn(
