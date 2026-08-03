@@ -2,6 +2,7 @@ import { GaugeIcon, PlugIcon, SettingsIcon, SlidersHorizontalIcon } from "lucide
 import { memo, useCallback, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 
+import { useAntiVeilleStore } from "../../antiVeilleStore";
 import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { APP_BUILD_VERSION, APP_DISPLAY_NAME } from "../../branding";
 import { cn } from "../../lib/utils";
@@ -206,6 +207,7 @@ function QuickSettingLink({
 
 export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
   const navigate = useNavigate();
+  const preventingSleep = useAntiVeilleStore((state) => state.preventingSleep);
   const { isMobile, setOpenMobile } = useSidebar();
   const navigateClosingMobile = useCallback(
     (to: string) => {
@@ -269,6 +271,20 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
        * et que seule la CI bumpe. Il affichait 0.0.31 pendant qu'Enzo faisait
        * tourner un DMG 0.0.73 (sa capture du 02/08) — un numéro faux à
        * l'endroit exact censé empêcher les numéros faux. */}
+      {/* L'ANTI-VEILLE, dit sobrement — et seulement quand il est VRAI.
+       * La ligne ne s'affiche que sur la réponse du process main (« le
+       * blocage est actif »), jamais sur une déduction locale : afficher un
+       * blocage qu'on n'a pas obtenu serait promettre une nuit de travail
+       * que la machine ne tiendra pas. Même registre discret que la version
+       * juste en dessous : on ne le lit que lorsqu'on le cherche. */}
+      {preventingSleep ? (
+        <div
+          className="px-2 text-right text-[10px] text-sidebar-muted-foreground/45"
+          title="Raptor is keeping this computer awake while agent tasks are running."
+        >
+          Preventing sleep — agents running
+        </div>
+      ) : null}
       <div
         className="px-2 pb-0.5 text-right text-[10px] text-sidebar-muted-foreground/45 tabular-nums"
         title={`${APP_DISPLAY_NAME} ${APP_BUILD_VERSION}`}

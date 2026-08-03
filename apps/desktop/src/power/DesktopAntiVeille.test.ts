@@ -26,15 +26,15 @@ describe("decisionAntiVeille (la fonction pure)", () => {
   });
 
   it("ne fait rien quand les tâches s'empilent sur un blocage déjà en cours", () => {
-    expect(
-      decisionAntiVeille({ tachesActives: 3, reglageActif: true, blocageEnCours: true }),
-    ).toBe("rien");
+    expect(decisionAntiVeille({ tachesActives: 3, reglageActif: true, blocageEnCours: true })).toBe(
+      "rien",
+    );
   });
 
   it("arrête le blocage quand la dernière tâche se termine", () => {
-    expect(
-      decisionAntiVeille({ tachesActives: 0, reglageActif: true, blocageEnCours: true }),
-    ).toBe("arreter");
+    expect(decisionAntiVeille({ tachesActives: 0, reglageActif: true, blocageEnCours: true })).toBe(
+      "arreter",
+    );
   });
 
   it("arrête le blocage quand le réglage passe OFF en plein vol", () => {
@@ -101,23 +101,25 @@ describe("DesktopAntiVeille (le service autour de la décision)", () => {
     }),
   );
 
-  it.effect("réglage OFF en plein vol : le blocage se relâche sans attendre la fin des tâches", () =>
-    Effect.gen(function* () {
-      const { moteur, appels } = moteurFactice();
-      const service = yield* makeAvecMoteur(moteur);
+  it.effect(
+    "réglage OFF en plein vol : le blocage se relâche sans attendre la fin des tâches",
+    () =>
+      Effect.gen(function* () {
+        const { moteur, appels } = moteurFactice();
+        const service = yield* makeAvecMoteur(moteur);
 
-      yield* service.appliquer({ activeTaskCount: 2, preventSleepEnabled: true });
-      const coupe = yield* service.appliquer({ activeTaskCount: 2, preventSleepEnabled: false });
-      // Réglage toujours OFF, tâches toujours là : rien ne redémarre.
-      const apres = yield* service.appliquer({ activeTaskCount: 4, preventSleepEnabled: false });
+        yield* service.appliquer({ activeTaskCount: 2, preventSleepEnabled: true });
+        const coupe = yield* service.appliquer({ activeTaskCount: 2, preventSleepEnabled: false });
+        // Réglage toujours OFF, tâches toujours là : rien ne redémarre.
+        const apres = yield* service.appliquer({ activeTaskCount: 4, preventSleepEnabled: false });
 
-      assert.deepStrictEqual(coupe, { preventingSleep: false });
-      assert.deepStrictEqual(apres, { preventingSleep: false });
-      assert.deepStrictEqual(appels, [
-        { geste: "start", id: 42 },
-        { geste: "stop", id: 42 },
-      ]);
-    }),
+        assert.deepStrictEqual(coupe, { preventingSleep: false });
+        assert.deepStrictEqual(apres, { preventingSleep: false });
+        assert.deepStrictEqual(appels, [
+          { geste: "start", id: 42 },
+          { geste: "stop", id: 42 },
+        ]);
+      }),
   );
 
   it.effect("réglage OFF au repos : aucun geste moteur, jamais", () =>

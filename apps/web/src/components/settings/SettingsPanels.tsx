@@ -665,6 +665,10 @@ export function useSettingsRestore(onRestored?: () => void) {
       ...(settings.confirmThreadDelete !== DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete
         ? ["Delete confirmation"]
         : []),
+      ...(settings.preventSleepWhileAgentsRunning !==
+      DEFAULT_UNIFIED_SETTINGS.preventSleepWhileAgentsRunning
+        ? ["Prevent sleep while agents are running"]
+        : []),
       ...(isTextGenerationModelDirty ? ["Text generation model"] : []),
     ],
     [
@@ -673,6 +677,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       settings.autoOpenPlanSidebar,
       settings.confirmThreadArchive,
       settings.confirmThreadDelete,
+      settings.preventSleepWhileAgentsRunning,
       settings.addProjectBaseDirectory,
       settings.defaultThreadEnvMode,
       settings.newWorktreesStartFromOrigin,
@@ -720,6 +725,7 @@ export function useSettingsRestore(onRestored?: () => void) {
       addProjectBaseDirectory: DEFAULT_UNIFIED_SETTINGS.addProjectBaseDirectory,
       confirmThreadArchive: DEFAULT_UNIFIED_SETTINGS.confirmThreadArchive,
       confirmThreadDelete: DEFAULT_UNIFIED_SETTINGS.confirmThreadDelete,
+      preventSleepWhileAgentsRunning: DEFAULT_UNIFIED_SETTINGS.preventSleepWhileAgentsRunning,
       textGenerationModelSelection: DEFAULT_UNIFIED_SETTINGS.textGenerationModelSelection,
     });
     onRestored?.();
@@ -1755,6 +1761,42 @@ export function GeneralSettingsPanel() {
           }
         />
       </SettingsSection>
+
+      {/* SYSTEM — la machine devant laquelle on est, pas un environnement.
+          Rendu seulement dans l'app desktop : dans un navigateur, ce réglage
+          n'aurait aucun bras (le blocage de veille vit dans le process main
+          d'Electron), et un interrupteur sans bras est un mensonge. */}
+      {isElectron ? (
+        <SettingsSection id="system" title="System">
+          <SettingsRow
+            {...searchableSetting("prevent-sleep-while-agents-running")}
+            description="Keep this computer awake while agent tasks are running, so long runs are not killed by system sleep. The display may still turn off."
+            resetAction={
+              settings.preventSleepWhileAgentsRunning !==
+              DEFAULT_UNIFIED_SETTINGS.preventSleepWhileAgentsRunning ? (
+                <SettingResetButton
+                  label="prevent sleep while agents are running"
+                  onClick={() =>
+                    updateSettings({
+                      preventSleepWhileAgentsRunning:
+                        DEFAULT_UNIFIED_SETTINGS.preventSleepWhileAgentsRunning,
+                    })
+                  }
+                />
+              ) : null
+            }
+            control={
+              <Switch
+                checked={settings.preventSleepWhileAgentsRunning}
+                onCheckedChange={(checked) =>
+                  updateSettings({ preventSleepWhileAgentsRunning: Boolean(checked) })
+                }
+                aria-label="Prevent sleep while agents are running"
+              />
+            }
+          />
+        </SettingsSection>
+      ) : null}
 
       <SettingsSection title="About">
         {isElectron || HOSTED_APP_CHANNEL ? (

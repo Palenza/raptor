@@ -70,45 +70,44 @@ export const makeAvecMoteur = (moteur: MoteurBlocageVeille) =>
 
     return DesktopAntiVeille.of({
       appliquer: (activity) =>
-        mutex.withPermits(1)(
-          Effect.gen(function* () {
-            const courant = yield* Ref.get(blocageRef);
-            const action = decisionAntiVeille({
-              tachesActives: activity.activeTaskCount,
-              reglageActif: activity.preventSleepEnabled,
-              blocageEnCours: Option.isSome(courant),
-            });
-            switch (action) {
-              case "demarrer": {
-                const id = yield* Effect.sync(() => moteur.start("prevent-app-suspension"));
-                yield* Ref.set(blocageRef, Option.some(id));
-                yield* Effect.logInfo("Anti-veille: power save blocker started.").pipe(
-                  Effect.annotateLogs({ activeTaskCount: activity.activeTaskCount }),
-                );
-                return { preventingSleep: true };
-              }
-              case "arreter": {
-                if (Option.isSome(courant)) {
-                  yield* Effect.sync(() => moteur.stop(courant.value));
+        mutex
+          .withPermits(1)(
+            Effect.gen(function* () {
+              const courant = yield* Ref.get(blocageRef);
+              const action = decisionAntiVeille({
+                tachesActives: activity.activeTaskCount,
+                reglageActif: activity.preventSleepEnabled,
+                blocageEnCours: Option.isSome(courant),
+              });
+              switch (action) {
+                case "demarrer": {
+                  const id = yield* Effect.sync(() => moteur.start("prevent-app-suspension"));
+                  yield* Ref.set(blocageRef, Option.some(id));
+                  yield* Effect.logInfo("Anti-veille: power save blocker started.").pipe(
+                    Effect.annotateLogs({ activeTaskCount: activity.activeTaskCount }),
+                  );
+                  return { preventingSleep: true };
                 }
-                yield* Ref.set(blocageRef, Option.none());
-                yield* Effect.logInfo("Anti-veille: power save blocker stopped.").pipe(
-                  Effect.annotateLogs({
-                    activeTaskCount: activity.activeTaskCount,
-                    preventSleepEnabled: activity.preventSleepEnabled,
-                  }),
-                );
-                return { preventingSleep: false };
+                case "arreter": {
+                  if (Option.isSome(courant)) {
+                    yield* Effect.sync(() => moteur.stop(courant.value));
+                  }
+                  yield* Ref.set(blocageRef, Option.none());
+                  yield* Effect.logInfo("Anti-veille: power save blocker stopped.").pipe(
+                    Effect.annotateLogs({
+                      activeTaskCount: activity.activeTaskCount,
+                      preventSleepEnabled: activity.preventSleepEnabled,
+                    }),
+                  );
+                  return { preventingSleep: false };
+                }
+                case "rien":
+                  return { preventingSleep: Option.isSome(courant) };
               }
-              case "rien":
-                return { preventingSleep: Option.isSome(courant) };
-            }
-          }),
-        ).pipe(Effect.withSpan("desktop.antiVeille.appliquer")),
+            }),
+          )
+          .pipe(Effect.withSpan("desktop.antiVeille.appliquer")),
     });
   });
 
-export const layer = Layer.effect(
-  DesktopAntiVeille,
-  makeAvecMoteur(Electron.powerSaveBlocker),
-);
+export const layer = Layer.effect(DesktopAntiVeille, makeAvecMoteur(Electron.powerSaveBlocker));

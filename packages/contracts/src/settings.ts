@@ -783,6 +783,7 @@ export const ClientSettingsPatch = Schema.Struct({
       }),
     ),
   ),
+  preventSleepWhileAgentsRunning: Schema.optionalKey(Schema.Boolean),
   providerModelPreferences: Schema.optionalKey(
     Schema.Record(
       ProviderInstanceId,

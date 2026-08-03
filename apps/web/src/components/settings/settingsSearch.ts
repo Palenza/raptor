@@ -145,6 +145,17 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "prevent-sleep-while-agents-running",
+    title: "Prevent sleep while agents are running",
+    to: "/settings/general",
+    // Le réglage ne se rend que dans l'app desktop ; l'ancre de repli est la
+    // section System qui le porte.
+    targetId: "system",
+    // « sleep » n'y est pas : il vit déjà dans le titre, que la recherche
+    // matche — un mot-clé ne sert QU'À retrouver ce que le titre ne dit pas.
+    keywords: ["veille", "power", "awake", "nuit", "night", "énergie", "energy"],
+  },
+  {
     id: "diagnostics",
     title: "Diagnostics",
     to: "/settings/general",
