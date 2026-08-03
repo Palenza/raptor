@@ -188,6 +188,37 @@ it.layer(NodeServices.layer)("discoverClaudeSkills", (it) => {
     }),
   );
 
+  // LE MÊME DOSSIER NE PEUT PAS ÊTRE DEUX PORTÉES.
+  //
+  // Le cas réel : le serveur démarré dans le HOME, avec `~/.claude` pour
+  // dossier de config. Les deux racines tombaient sur le même chemin, la
+  // racine « projet » passait en second, et toutes les skills de compte
+  // s'affichaient « project ». Aucun rouge, aucune exception — juste une
+  // provenance fausse sur le seul repère de l'écran.
+  it.effect("keeps the user scope when the workspace root IS the config dir", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-skills-" });
+      const home = path.join(tempDir, "home");
+      const configDir = path.join(home, ".claude");
+
+      yield* writeSkill(
+        path.join(configDir, "skills"),
+        "raptor-outillage",
+        ["---", "name: raptor-outillage", "---"].join("\n"),
+      );
+
+      const skills = yield* discoverClaudeSkills({ homePath: configDir }, home);
+
+      assert.deepEqual(
+        skills.map((skill) => skill.name),
+        ["raptor-outillage"],
+      );
+      assert.equal(skills[0]?.scope, "user");
+    }),
+  );
+
   it.effect("returns an empty list when no skill roots exist", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;

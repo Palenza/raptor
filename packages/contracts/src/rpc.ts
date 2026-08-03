@@ -86,6 +86,7 @@ import {
   ProjectWriteFileInput,
   ProjectWriteFileResult,
 } from "./project.ts";
+import { SkillsListProjectInput, SkillsListProjectResult } from "./skills.ts";
 import {
   TerminalAttachInput,
   TerminalAttachStreamEvent,
@@ -185,6 +186,9 @@ export const WS_METHODS = {
   projectsSearchContents: "projects.searchContents",
   projectsSearchEntries: "projects.searchEntries",
   projectsWriteFile: "projects.writeFile",
+
+  // Skills methods
+  skillsListProject: "skills.listProject",
 
   // Shell methods
   shellOpenInEditor: "shell.openInEditor",
@@ -489,6 +493,17 @@ export const WsProjectsWriteFileRpc = Rpc.make(WS_METHODS.projectsWriteFile, {
   payload: ProjectWriteFileInput,
   success: ProjectWriteFileResult,
   error: Schema.Union([ProjectWriteFileError, EnvironmentAuthorizationError]),
+});
+
+/**
+ * Les skills du projet DEMANDÉ. Pas d'erreur métier : un dossier absent ou
+ * illisible est un RÉSULTAT (`state`), pas un échec — le panneau doit pouvoir
+ * dire lequel des trois, et un échec de transport ne le lui dirait pas.
+ */
+export const WsSkillsListProjectRpc = Rpc.make(WS_METHODS.skillsListProject, {
+  payload: SkillsListProjectInput,
+  success: SkillsListProjectResult,
+  error: EnvironmentAuthorizationError,
 });
 
 export const WsShellOpenInEditorRpc = Rpc.make(WS_METHODS.shellOpenInEditor, {
@@ -904,6 +919,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsProjectsSearchContentsRpc,
   WsProjectsSearchEntriesRpc,
   WsProjectsWriteFileRpc,
+  WsSkillsListProjectRpc,
   WsShellOpenInEditorRpc,
   WsFilesystemBrowseRpc,
   WsAssetsCreateUrlRpc,
