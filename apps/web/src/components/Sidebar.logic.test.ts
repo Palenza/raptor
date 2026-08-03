@@ -921,7 +921,28 @@ describe("resolveThreadStatusPill", () => {
       resolveThreadStatusPill({
         thread: baseThread,
       }),
-    ).toMatchObject({ label: "Working", pulse: true });
+    ).toMatchObject({ label: "Working", pulse: true, detail: null });
+  });
+
+  it("carries the current activity label alongside working", () => {
+    expect(
+      resolveThreadStatusPill({
+        thread: baseThread,
+        activityLabel: "Reading Sidebar.logic.ts",
+      }),
+    ).toMatchObject({ label: "Working", detail: "Reading Sidebar.logic.ts" });
+  });
+
+  it("never hangs an activity label on a thread that is not working", () => {
+    const pill = resolveThreadStatusPill({
+      thread: {
+        ...baseThread,
+        hasPendingApprovals: true,
+      },
+      activityLabel: "Reading Sidebar.logic.ts",
+    });
+    expect(pill).toMatchObject({ label: "Pending Approval" });
+    expect(pill?.detail ?? null).toBeNull();
   });
 
   it("shows plan ready when a settled plan turn has a proposed plan ready for follow-up", () => {

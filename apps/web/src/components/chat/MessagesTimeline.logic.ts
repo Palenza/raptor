@@ -263,7 +263,9 @@ interface TurnFold {
  * user sends a message, the previous turn is still the "active" one until the
  * server creates the new turn, and folding must not flicker through that window.
  */
-function deriveUnsettledTurnId(
+/** Exporté aussi pour la ligne d'état : elle refuse tout libellé d'activité
+    venu d'un tour DÉJÀ TERMINÉ, et c'est ici qu'on sait lequel est en vol. */
+export function deriveUnsettledTurnId(
   latestTurn: TimelineLatestTurn | null,
   runningTurnId: TurnId | null,
 ): TurnId | null {

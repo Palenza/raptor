@@ -1671,6 +1671,47 @@ label:has(> select#reasoning-effort) select {
   animation: ultrathink-rainbow 10s linear infinite;
 }
 
+/* LE LIBELLÉ D'ACTIVITÉ — ce que l'agent fait à l'instant, collé derrière
+ * « Working ». Une lueur passe dessus : c'est le seul mot de l'écran qui dit
+ * « ça bouge encore », et il doit se distinguer du texte mort sans crier.
+ *
+ * `-webkit-text-fill-color` plutôt que `color: transparent` : le dégradé est
+ * peint en `currentColor`, et annuler `color` l'annulerait avec lui — le
+ * libellé deviendrait invisible. Le remplissage seul est neutralisé, la
+ * couleur héritée reste la matière du dégradé.
+ *
+ * Le balayage avance par PALIERS (`steps`), comme les autres indicateurs
+ * d'état du dépôt : une animation de texte continue repeint à chaque vsync
+ * pour une nuance que personne ne mesure. */
+.statut-activite {
+  background-image: linear-gradient(
+    100deg,
+    currentColor 40%,
+    color-mix(in srgb, currentColor 30%, transparent) 50%,
+    currentColor 60%
+  );
+  background-size: 260% 100%;
+  background-position: 100% 0;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: statut-activite-lueur 3.2s steps(24, end) infinite;
+}
+
+@keyframes statut-activite-lueur {
+  to {
+    background-position: -160% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .statut-activite {
+    background-image: none;
+    animation: none;
+    -webkit-text-fill-color: currentColor;
+  }
+}
+
 /* Composer chips are non-editable decorators, so the browser skips them when
    painting text selection; this overlay stands in for the native highlight. */
 .composer-inline-chip[data-composer-chip-selected]::after {

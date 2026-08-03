@@ -121,6 +121,14 @@ export interface ThreadStatusPill {
     | "Pending Approval"
     | "Awaiting Input"
     | "Plan Ready";
+  /**
+   * CE QUE le fil fait à l'instant — « Reading Sidebar.logic.ts », « Npm test ».
+   *
+   * Second membre du libellé, jamais le premier : le `label` reste l'état, seul
+   * mot dont dépendent la priorité inter-fils et les libellés d'accessibilité.
+   * Absent quand on ne peut pas le prouver ; « Working » nu tient alors seul.
+   */
+  detail?: string | null;
   colorClass: string;
   dotClass: string;
   pulse: boolean;
@@ -573,6 +581,11 @@ export function formatWorkingDurationLabel(elapsedMs: number): string {
 
 export function resolveThreadStatusPill(input: {
   thread: ThreadStatusInput;
+  /**
+   * Ce que l'agent fait à l'instant, quand l'appelant a de quoi le prouver
+   * (cf. `resolveLibelleActivite`). Omis = « Working » nu, comme avant.
+   */
+  activityLabel?: string | null;
 }): ThreadStatusPill | null {
   const { thread } = input;
 
@@ -597,6 +610,7 @@ export function resolveThreadStatusPill(input: {
   if (thread.session?.status === "running") {
     return {
       label: "Working",
+      detail: input.activityLabel ?? null,
       colorClass: "text-sky-600 dark:text-sky-300/80",
       dotClass: "bg-sky-500 dark:bg-sky-300/80",
       pulse: true,
