@@ -109,6 +109,34 @@ export const DICTIONNAIRE = {
   },
   "courriel.reveler": { en: "Click to reveal email", fr: "Cliquer pour révéler l'adresse" },
   "courriel.masquer": { en: "Click to hide email", fr: "Cliquer pour masquer l'adresse" },
+  // LA VENTILATION DU CONTEXTE. Les noms de postes arrivent EN ANGLAIS du
+  // moteur : on ne traduit que ceux qu'on connaît, et un poste inconnu
+  // s'affiche tel quel. Le repli honnête est le nom brut — jamais rien, jamais
+  // « Autre » : un poste qu'on n'a pas su nommer occupe quand même la fenêtre,
+  // et c'est précisément celui que le lecteur doit voir apparaître.
+  "contexte.ventilation": { en: "Breakdown", fr: "Ventilation" },
+  "contexte.differe": {
+    en: "Declared but not loaded — costs nothing until used",
+    fr: "Déclaré mais pas chargé — ne coûte rien tant qu'il ne sert pas",
+  },
+  "contexte.poste.messages": { en: "Messages", fr: "Messages" },
+  "contexte.poste.memoire": { en: "Memory files", fr: "Fichiers mémoire" },
+  "contexte.poste.outils-systeme": { en: "System tools", fr: "Outils système" },
+  "contexte.poste.competences": { en: "Skills", fr: "Compétences" },
+  "contexte.poste.outils-mcp": { en: "MCP tools", fr: "Outils MCP" },
+  "contexte.poste.invite-systeme": { en: "System prompt", fr: "Invite système" },
+  "contexte.poste.agents": { en: "Custom agents", fr: "Agents personnalisés" },
+  "contexte.poste.libre": { en: "Free space", fr: "Espace libre" },
+  "contexte.poste.outils-mcp-differes": { en: "MCP tools (deferred)", fr: "Outils MCP (différés)" },
+  "contexte.poste.outils-systeme-differes": {
+    en: "System tools (deferred)",
+    fr: "Outils système (différés)",
+  },
+  "contexte.groupe.mcp": { en: "MCP tools", fr: "Outils MCP" },
+  "contexte.groupe.memoire": { en: "Memory files", fr: "Fichiers mémoire" },
+  "contexte.groupe.agents": { en: "Custom agents", fr: "Agents personnalisés" },
+  "contexte.groupe.competences": { en: "Skills", fr: "Compétences" },
+  "contexte.ecartees": { en: "more, not shown", fr: "autres, non affichées" },
 } as const satisfies Record<string, Record<LangueEffective, string>>;
 
 export type CleDeLangue = keyof typeof DICTIONNAIRE;

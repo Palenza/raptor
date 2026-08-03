@@ -36,6 +36,9 @@ import {
   type ProviderRuntimeTurnStatus,
   type ProviderSendTurnInput,
   type ProviderSession,
+  type ContexteGroupe,
+  type ContextePoste,
+  type ThreadContextBreakdown,
   type ThreadTokenUsageSnapshot,
   type ProviderUserInputAnswers,
   type RuntimeContentStreamKind,
@@ -460,6 +463,7 @@ function makeClaudeTokenUsageSnapshot(input: {
   readonly totalProcessedTokens?: number;
   readonly lastUsedTokens?: number;
   readonly compactsAutomatically?: boolean;
+  readonly breakdown?: ThreadContextBreakdown;
 }): ThreadTokenUsageSnapshot | undefined {
   const activeTokens = finiteNonNegativeInteger(input.activeTokens);
   if (activeTokens === undefined || activeTokens <= 0) {
@@ -487,6 +491,7 @@ function makeClaudeTokenUsageSnapshot(input: {
     ...(input.compactsAutomatically !== undefined
       ? { compactsAutomatically: input.compactsAutomatically }
       : {}),
+    ...(input.breakdown !== undefined ? { breakdown: input.breakdown } : {}),
   };
 }
 
@@ -517,15 +522,151 @@ function normalizeClaudeActiveTokenUsage(
   });
 }
 
+/**
+ * Un groupe se pèse et se compte SUR LA MÊME LISTE.
+ *
+ * Sinon on écrit « 174 k pour 326 outils » alors que les 174 k viennent de 12
+ * d'entre eux — un chiffre juste, un compte juste, et un rapprochement faux.
+ * Le seul moyen de ne pas s'y tromper est de ne jamais croiser deux sources :
+ * on somme et on compte le MÊME tableau, ou on ne rend pas le groupe.
+ */
+function groupeDeContexte<T>(
+  cle: string,
+  entrees: ReadonlyArray<T> | undefined,
+  poids: (entree: T) => unknown,
+  /** Sous quel nom la ligne apparaît. Deux entrées de même nom fusionnent. */
+  etiquette: (entree: T) => unknown,
+): ContexteGroupe | undefined {
+  if (!entrees || entrees.length === 0) {
+    return undefined;
+  }
+  let jetons = 0;
+  // `Map` et non un objet : un nom d'outil venu d'un serveur tiers peut
+  // s'appeler « __proto__ » et corrompre silencieusement l'accumulateur.
+  const parNom = new Map<string, { jetons: number; nombre: number }>();
+  for (const entree of entrees) {
+    const poidsEntree = finiteNonNegativeInteger(poids(entree)) ?? 0;
+    jetons += poidsEntree;
+    const brut = etiquette(entree);
+    const nom = typeof brut === "string" && brut.trim().length > 0 ? brut.trim() : "—";
+    const acc = parNom.get(nom) ?? { jetons: 0, nombre: 0 };
+    parNom.set(nom, { jetons: acc.jetons + poidsEntree, nombre: acc.nombre + 1 });
+  }
+  if (jetons <= 0) {
+    return undefined;
+  }
+
+  const triees = [...parNom.entries()]
+    .map(([nom, acc]) => ({
+      nom,
+      jetons: acc.jetons,
+      ...(acc.nombre > 1 ? { nombre: acc.nombre } : {}),
+    }))
+    .sort((a, b) => b.jetons - a.jetons);
+  const gardees = triees.slice(0, MAX_ENTREES_PAR_GROUPE);
+
+  return {
+    nom: cle,
+    jetons,
+    nombre: entrees.length,
+    entrees: gardees,
+    ...(triees.length > gardees.length ? { ecartees: triees.length - gardees.length } : {}),
+  };
+}
+
+/**
+ * Le plafond de lignes gardées par groupe.
+ *
+ * Il n'est pas là pour économiser : après regroupement par serveur, aucun
+ * groupe réel ne l'approche (mesuré 04/08 : 4 serveurs, 18 compétences, 20
+ * agents, 2 fichiers mémoire). Il est là pour qu'un jour anormal — un dépôt
+ * qui déclare deux cents agents — ne fasse pas gonfler CHAQUE relevé persisté.
+ * Le dépassement se dit à l'écran, il ne se tait jamais.
+ */
+const MAX_ENTREES_PAR_GROUPE = 60;
+
+/**
+ * Un chemin de fichier mémoire, réduit à ce qui l'identifie.
+ *
+ * Le chemin complet porte le dossier personnel et l'arborescence du projet, et
+ * ce panneau part dans toutes les captures d'écran. Les deux derniers segments
+ * suffisent à reconnaître un fichier, et sont plus lisibles.
+ */
+function cheminCourt(chemin: unknown): string {
+  if (typeof chemin !== "string") return "—";
+  const segments = chemin.split("/").filter((segment) => segment.length > 0);
+  return segments.slice(-2).join("/") || chemin;
+}
+
+/**
+ * LA VENTILATION, telle que le moteur la compte — jamais recalculée ici.
+ *
+ * On ne garde PAS la couleur que rend le CLI : c'est une teinte de thème de
+ * terminal, invérifiable depuis l'application et sans rapport avec la palette
+ * de Raptor. Le dégradé se déduit du RANG à l'affichage — déterministe, et
+ * jamais un fait qu'on prétendrait tenir du moteur.
+ */
+function claudeContextBreakdown(
+  value: SDKControlGetContextUsageResponse,
+): ThreadContextBreakdown | undefined {
+  const postes: Array<ContextePoste> = [];
+  for (const categorie of value.categories ?? []) {
+    const jetons = finiteNonNegativeInteger(categorie?.tokens);
+    const nom = typeof categorie?.name === "string" ? categorie.name.trim() : "";
+    if (jetons === undefined || jetons <= 0 || nom.length === 0) {
+      continue;
+    }
+    postes.push({ nom, jetons, ...(categorie.isDeferred === true ? { differe: true } : {}) });
+  }
+
+  const groupes = [
+    // PAR SERVEUR, pas par outil : c'est un serveur qu'on débranche.
+    groupeDeContexte(
+      "mcp",
+      value.mcpTools,
+      (outil) => outil.tokens,
+      (outil) => outil.serverName,
+    ),
+    groupeDeContexte(
+      "memoire",
+      value.memoryFiles,
+      (fichier) => fichier.tokens,
+      (fichier) => cheminCourt(fichier.path),
+    ),
+    groupeDeContexte(
+      "agents",
+      value.agents,
+      (agent) => agent.tokens,
+      (agent) => agent.agentType,
+    ),
+    // Les compétences se pèsent sur leur PROPRE tableau, pas sur l'agrégat :
+    // `totalSkills` compte celles qui existent, `tokens` ne paie que celles
+    // qui sont entrées. Les rapprocher inventerait un coût par compétence.
+    groupeDeContexte(
+      "competences",
+      value.skills?.skillFrontmatter,
+      (skill) => skill.tokens,
+      (skill) => skill.name,
+    ),
+  ].filter((groupe): groupe is ContexteGroupe => groupe !== undefined);
+
+  if (postes.length === 0 && groupes.length === 0) {
+    return undefined;
+  }
+  return { postes, groupes };
+}
+
 function normalizeClaudeContextUsageApiSnapshot(
   value: SDKControlGetContextUsageResponse,
   totalProcessedTokens?: number,
 ): ThreadTokenUsageSnapshot | undefined {
+  const breakdown = claudeContextBreakdown(value);
   return makeClaudeTokenUsageSnapshot({
     activeTokens: value.totalTokens,
     contextWindow: value.maxTokens,
     ...(totalProcessedTokens !== undefined ? { totalProcessedTokens } : {}),
     compactsAutomatically: value.isAutoCompactEnabled,
+    ...(breakdown !== undefined ? { breakdown } : {}),
   });
 }
 

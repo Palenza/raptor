@@ -1,7 +1,79 @@
-import type { OrchestrationThreadActivity, ThreadTokenUsageSnapshot } from "@t3tools/contracts";
+import type {
+  ContexteEntree,
+  ContexteGroupe,
+  ContextePoste,
+  OrchestrationThreadActivity,
+  ThreadContextBreakdown,
+  ThreadTokenUsageSnapshot,
+} from "@t3tools/contracts";
 
 function asRecord(value: unknown): Record<string, unknown> | null {
   return value && typeof value === "object" ? (value as Record<string, unknown>) : null;
+}
+
+/**
+ * La ventilation telle qu'elle sort de la base — donc en JSON, donc à
+ * re-vérifier entrée par entrée.
+ *
+ * Ce relevé est PERSISTÉ : celui d'aujourd'hui a été écrit par la version
+ * d'hier, et sera relu par celle de demain. Faire confiance à sa forme ferait
+ * tomber tout le panneau sur un vieil enregistrement au champ manquant. Une
+ * entrée mal formée se jette ; elle n'emporte jamais les autres.
+ */
+function asBreakdown(value: unknown): ThreadContextBreakdown | null {
+  const record = asRecord(value);
+  if (!record) return null;
+
+  const postes: Array<ContextePoste> = [];
+  if (Array.isArray(record.postes)) {
+    for (const brut of record.postes) {
+      const entree = asRecord(brut);
+      const nom = typeof entree?.nom === "string" ? entree.nom.trim() : "";
+      const jetons = asFiniteNumber(entree?.jetons);
+      if (nom.length === 0 || jetons === null || jetons < 0) continue;
+      postes.push({ nom, jetons, ...(entree?.differe === true ? { differe: true } : {}) });
+    }
+  }
+
+  const groupes: Array<ContexteGroupe> = [];
+  if (Array.isArray(record.groupes)) {
+    for (const brut of record.groupes) {
+      const entree = asRecord(brut);
+      const nom = typeof entree?.nom === "string" ? entree.nom.trim() : "";
+      const jetons = asFiniteNumber(entree?.jetons);
+      const nombre = asFiniteNumber(entree?.nombre);
+      if (nom.length === 0 || jetons === null || jetons < 0) continue;
+      if (nombre === null || nombre <= 0) continue;
+      // `entrees` est arrivé APRÈS : les relevés d'avant le 04/08 n'en ont
+      // pas. Le groupe reste affichable sans — il ne s'ouvrira simplement pas.
+      const entrees: Array<ContexteEntree> = [];
+      if (Array.isArray(entree?.entrees)) {
+        for (const ligneBrute of entree.entrees) {
+          const ligne = asRecord(ligneBrute);
+          const nomLigne = typeof ligne?.nom === "string" ? ligne.nom.trim() : "";
+          const jetonsLigne = asFiniteNumber(ligne?.jetons);
+          if (nomLigne.length === 0 || jetonsLigne === null || jetonsLigne < 0) continue;
+          const nombreLigne = asFiniteNumber(ligne?.nombre);
+          entrees.push({
+            nom: nomLigne,
+            jetons: jetonsLigne,
+            ...(nombreLigne !== null && nombreLigne > 1 ? { nombre: nombreLigne } : {}),
+          });
+        }
+      }
+      const ecartees = asFiniteNumber(entree?.ecartees);
+      groupes.push({
+        nom,
+        jetons,
+        nombre,
+        entrees,
+        ...(ecartees !== null && ecartees > 0 ? { ecartees } : {}),
+      });
+    }
+  }
+
+  if (postes.length === 0 && groupes.length === 0) return null;
+  return { postes, groupes };
 }
 
 function asFiniteNumber(value: unknown): number | null {
@@ -71,6 +143,7 @@ export function deriveLatestContextWindowSnapshot(
 
     return {
       usedTokens,
+      breakdown: asBreakdown(payload?.breakdown),
       totalProcessedTokens: asFiniteNumber(payload?.totalProcessedTokens),
       maxTokens,
       remainingTokens,

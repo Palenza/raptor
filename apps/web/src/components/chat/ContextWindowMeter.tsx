@@ -1,4 +1,5 @@
-import { useCallback, useRef } from "react";
+import { ChevronRightIcon } from "lucide-react";
+import { useCallback, useRef, useState } from "react";
 
 import type { ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
 
@@ -14,6 +15,15 @@ import { ProviderRateLimitGauges } from "../settings/ProviderRateLimitGauges";
 import { presentProviderRateLimits } from "../settings/providerRateLimits";
 import type { CompteDuRond } from "./comptesDuRond";
 import { useComptesDuRond } from "./useComptesDuRond";
+import {
+  cleDeGroupe,
+  cleDePoste,
+  presenterVentilation,
+  segmentsDeBarre,
+  type GroupeAffiche,
+  type PosteAffiche,
+  type VentilationAffichee,
+} from "./ventilationContexte.logic";
 
 /** At most one hover-triggered refresh per meter per window. */
 const HOVER_REFRESH_THROTTLE_MS = 15_000;
@@ -137,6 +147,23 @@ function CompteDuRondBloc({ compte }: { compte: CompteDuRond }) {
   );
 }
 
+/**
+ * LA TEINTE D'UN POSTE SE DÉDUIT DE SON RANG.
+ *
+ * Le moteur rend bien une couleur, mais c'est une teinte de thème de terminal
+ * — invérifiable ici, et étrangère à la palette de Raptor. Le dégradé par rang
+ * est déterministe, tient dans les deux thèmes, et ne prétend jamais tenir du
+ * moteur une information qu'on ne lui a pas demandée.
+ *
+ * Il plafonne : au-delà du 6e poste, tout le monde partage la teinte la plus
+ * pâle. Continuer à diviser rendrait des postes invisibles sur le fond.
+ */
+function teinteDuRang(rang: number): string {
+  const paliers = [88, 70, 55, 42, 32, 24];
+  const part = paliers[Math.min(rang, paliers.length - 1)] ?? 24;
+  return `color-mix(in oklab, var(--color-muted-foreground) ${part}%, transparent)`;
+}
+
 function formatPercentage(value: number | null): string | null {
   if (value === null || !Number.isFinite(value)) {
     return null;
@@ -145,6 +172,173 @@ function formatPercentage(value: number | null): string | null {
     return `${value.toFixed(1).replace(/\.0$/, "")}%`;
   }
   return `${Math.round(value)}%`;
+}
+
+/** Une ligne de poste : sa pastille, son nom, son poids, sa part. */
+function LigneDePoste({ poste }: { poste: PosteAffiche }) {
+  const cle = cleDePoste(poste.cle);
+  const libelle = cle ? t(cle) : poste.cle;
+  return (
+    <div className="flex min-w-0 items-baseline gap-1.5 text-[11px] leading-4">
+      <span
+        className={cn(
+          "size-2 shrink-0 self-center rounded-[2px]",
+          poste.differe && "border border-muted-foreground/35",
+        )}
+        style={poste.differe ? undefined : { backgroundColor: teinteDuRang(poste.rang) }}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 flex-1 truncate text-muted-foreground/70">{libelle}</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground/80">
+        {formatContextWindowTokens(poste.jetons)}
+      </span>
+      {/* Un différé n'occupe rien : il porte un TIRET, jamais « 0 % ». Zéro se
+          lirait « négligeable » alors que ce poste pèse parfois le double du
+          reste — il ne coûte simplement pas encore. */}
+      <span
+        className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/55"
+        title={poste.differe ? t("contexte.differe") : undefined}
+      >
+        {poste.part === null ? "—" : `${poste.part.toFixed(1)}%`}
+      </span>
+    </div>
+  );
+}
+
+/**
+ * CE QU'UN GROUPE CONTIENT — sans état, rendu par ses seules props.
+ *
+ * Séparé de la ligne qui l'ouvre pour une raison de PREUVE : ce dépôt n'a pas
+ * d'environnement DOM pour les composants, donc aucun test ne peut cliquer.
+ * Sorti ainsi, le contenu déplié se rend et s'affirme directement ; seul le
+ * basculement lui-même se vérifie dans l'application.
+ */
+export function ContenuDeGroupe({ groupe }: { groupe: GroupeAffiche }) {
+  return (
+    <div className="grid gap-0.5 pb-1 pl-4">
+      {groupe.entrees.map((entree) => (
+        <div key={entree.nom} className="flex min-w-0 items-baseline gap-1.5 text-[11px] leading-4">
+          <span className="min-w-0 flex-1 truncate text-muted-foreground/50">{entree.nom}</span>
+          {/* Un serveur MCP porte N outils ; un agent n'est que lui-même. Le
+              compte ne s'affiche donc que là où il veut dire quelque chose —
+              sinon chaque ligne porterait un « 1 » sans objet. */}
+          {entree.nombre !== undefined ? (
+            <span className="shrink-0 tabular-nums text-muted-foreground/40">×{entree.nombre}</span>
+          ) : null}
+          <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/55">
+            {formatContextWindowTokens(entree.jetons)}
+          </span>
+        </div>
+      ))}
+      {/* UNE TRONCATURE SE DIT. Une liste coupée en silence se lit comme une
+          liste complète — et c'est le nom manquant qu'on cherchait. */}
+      {groupe.ecartees > 0 ? (
+        <div className="pt-0.5 text-[10px] leading-4 text-muted-foreground/40">
+          {`+ ${groupe.ecartees} ${t("contexte.ecartees")}`}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * UN GROUPE — refermé par défaut, ouvert d'un clic sur ce qu'il contient.
+ *
+ * Il n'est cliquable QUE s'il a des entrées : un relevé d'avant le 04/08 n'en
+ * porte pas, et un chevron qui n'ouvre rien se lit comme une panne. Sans
+ * entrées, la ligne reste une ligne — le poids et le compte restent justes.
+ */
+function LigneDeGroupe({ groupe }: { groupe: GroupeAffiche }) {
+  const [ouvert, setOuvert] = useState(false);
+  const cle = cleDeGroupe(groupe.cle);
+  const libelle = cle ? t(cle) : groupe.cle;
+  const ouvrable = groupe.entrees.length > 0;
+
+  const entete = (
+    <>
+      <span className="min-w-0 flex-1 truncate text-left text-muted-foreground/60">{libelle}</span>
+      <span className="shrink-0 tabular-nums text-muted-foreground/80">
+        {formatContextWindowTokens(groupe.jetons)}
+      </span>
+      {/* Le COMPTE, pas une part : « 174 k » ne dit pas quoi faire, « 174 k
+          pour 326 outils » dit qu'il y a des serveurs à débrancher. */}
+      <span className="w-10 shrink-0 text-right tabular-nums text-muted-foreground/55">
+        {groupe.nombre}
+      </span>
+    </>
+  );
+
+  return (
+    <div className="grid gap-1">
+      {ouvrable ? (
+        <button
+          type="button"
+          onClick={() => setOuvert((etat) => !etat)}
+          aria-expanded={ouvert}
+          className="flex min-w-0 cursor-pointer items-baseline gap-1.5 rounded-sm text-[11px] leading-4 outline-none hover:text-foreground/90 focus-visible:ring-1 focus-visible:ring-ring"
+        >
+          <ChevronRightIcon
+            className={cn(
+              "size-3 shrink-0 self-center text-muted-foreground/50 transition-transform duration-150 motion-reduce:transition-none",
+              ouvert && "rotate-90",
+            )}
+            aria-hidden="true"
+          />
+          {entete}
+        </button>
+      ) : (
+        <div className="flex min-w-0 items-baseline gap-1.5 pl-4 text-[11px] leading-4">
+          {entete}
+        </div>
+      )}
+      {ouvert ? <ContenuDeGroupe groupe={groupe} /> : null}
+    </div>
+  );
+}
+
+/**
+ * LA VENTILATION — ce qui remplit la fenêtre, poste par poste.
+ *
+ * Le total ventilé est affiché en tête de section : c'est le dénominateur des
+ * parts. Sans lui, « 94 % » serait un pourcentage de rien de nommé — et le
+ * jour où le moteur change ce qu'il compte, le lecteur verrait les parts
+ * bouger sans jamais savoir pourquoi.
+ */
+export function VentilationDuContexte({ ventilation }: { ventilation: VentilationAffichee }) {
+  const segments = segmentsDeBarre(ventilation);
+  return (
+    <div className="mt-1 border-t border-border/60 pt-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="font-medium text-muted-foreground text-xs">{t("contexte.ventilation")}</div>
+        <div className="text-[11px] tabular-nums text-muted-foreground/70">
+          {formatContextWindowTokens(ventilation.total)}
+        </div>
+      </div>
+      {segments.length > 0 ? (
+        <div className="mt-2 flex h-1.5 w-full overflow-hidden rounded-full bg-muted/60">
+          {segments.map((segment) => (
+            <div
+              key={segment.cle}
+              className="h-full first:rounded-l-full last:rounded-r-full"
+              style={{ width: `${segment.largeur}%`, backgroundColor: teinteDuRang(segment.rang) }}
+            />
+          ))}
+        </div>
+      ) : null}
+      <div className="mt-2 grid gap-1">
+        {ventilation.postes.map((poste) => (
+          <LigneDePoste key={poste.cle} poste={poste} />
+        ))}
+      </div>
+      {ventilation.groupes.length > 0 ? (
+        <div className="mt-2 grid gap-1 border-t border-border/40 pt-2">
+          {ventilation.groupes.map((groupe) => (
+            <LigneDeGroupe key={groupe.cle} groupe={groupe} />
+          ))}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export function ContextWindowMeter(props: {
@@ -178,6 +372,7 @@ export function ContextWindowMeter(props: {
     rateLimits !== undefined && presentProviderRateLimits({ rateLimits, now: Date.now() }) !== null;
   const showRateLimitsSection =
     hasRateLimits || (rateLimitsExpected === true && rateLimitsInstanceId != null);
+  const ventilation = presenterVentilation(usage.breakdown);
   const usedPercentage = formatPercentage(usage.usedPercentage);
   const normalizedPercentage = Math.max(0, Math.min(100, usage.usedPercentage ?? 0));
   const radius = 9.75;
@@ -245,7 +440,7 @@ export function ContextWindowMeter(props: {
         tooltipStyle
         side="top"
         align="end"
-        className="dropdown-glass w-72 max-w-none border-0! bg-secondary! p-0 shadow-none! before:hidden"
+        className="dropdown-glass w-80 max-w-none border-0! bg-secondary! p-0 shadow-none! before:hidden"
       >
         <div className="flex flex-col gap-2 p-3">
           <div className="flex items-center justify-between gap-3">
@@ -288,6 +483,7 @@ export function ContextWindowMeter(props: {
               </span>
             </div>
           ) : null}
+          {ventilation ? <VentilationDuContexte ventilation={ventilation} /> : null}
           {usage.compactsAutomatically ? (
             <div className="mt-1 text-pretty text-[11px] font-medium text-muted-foreground/70">
               {providerDisplayName ?? "It"} automatically compacts its context when needed.
