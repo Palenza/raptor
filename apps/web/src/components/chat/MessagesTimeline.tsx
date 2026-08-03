@@ -67,9 +67,11 @@ import { ProposedPlanCard } from "./ProposedPlanCard";
 import { ChangedFilesCard } from "./ChangedFilesTree";
 import { shouldAutoExpandChangedFiles } from "./changedFilesPresentation";
 import { MessageCopyButton } from "./MessageCopyButton";
+import { resolveLibelleActivite, toolWorkEntryHeading } from "./activiteEnCours";
 import {
   computeStableMessagesTimelineRows,
   deriveMessagesTimelineRows,
+  deriveUnsettledTurnId,
   normalizeCompactToolLabel,
   resolveAssistantMessageCopyState,
   resolveTimelineIsAtEnd,
@@ -177,6 +179,14 @@ interface TimelineRowActivityState {
 
 const TimelineRowCtx = createContext<TimelineRowSharedState>(null!);
 const TimelineRowActivityCtx = createContext<TimelineRowActivityState>(null!);
+/**
+ * CE QUE L'AGENT FAIT À L'INSTANT, dans son PROPRE contexte.
+ *
+ * Le libellé change à chaque fragment de raisonnement. Le poser dans
+ * `TimelineRowActivityCtx` re-rendrait, à cette cadence, toutes les lignes de
+ * travail à l'écran ; ici il n'a qu'un seul consommateur — la ligne d'état.
+ */
+const LibelleActiviteCtx = createContext<string | null>(null);
 const TIMELINE_LIST_HEADER = <div className="h-3 sm:h-4" />;
 const TIMELINE_LIST_FADE_HEADER = <div className="h-10 sm:h-12" />;
 const TIMELINE_LIST_FOOTER = <div className="h-3 sm:h-4" />;
@@ -377,6 +387,19 @@ export const MessagesTimeline = memo(function MessagesTimeline({
     ],
   );
   const rows = useStableRows(rawRows);
+  // Le libellé vit HORS de la donnée des lignes. Rangé dedans, il faudrait
+  // penser à l'ajouter à la comparaison champ à champ de
+  // `computeStableMessagesTimelineRows` — oubli qui le figerait sur sa
+  // première valeur, sans qu'un seul test ne rougisse.
+  const libelleActivite = useMemo(
+    () =>
+      resolveLibelleActivite({
+        entries: timelineEntries.flatMap((entry) => (entry.kind === "work" ? [entry.entry] : [])),
+        settled: !isWorking,
+        activeTurnId: deriveUnsettledTurnId(latestTurn, runningTurnId),
+      }),
+    [timelineEntries, isWorking, latestTurn, runningTurnId],
+  );
   const minimapItems = useMemo(() => deriveTimelineMinimapItems(rows), [rows]);
   const [timelineViewportElement, setTimelineViewportElement] = useState<HTMLDivElement | null>(
     null,
@@ -568,66 +591,70 @@ export const MessagesTimeline = memo(function MessagesTimeline({
   return (
     <TimelineRowCtx value={sharedState}>
       <TimelineRowActivityCtx value={activityState}>
-        <div ref={setTimelineViewportElement} className="relative h-full min-h-0">
-          <LegendList<MessagesTimelineRow>
-            ref={listRef}
-            data={rows}
-            keyExtractor={keyExtractor}
-            getItemType={getItemType}
-            renderItem={renderItem}
-            estimatedItemSize={90}
-            initialScrollAtEnd
-            {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
-            contentInsetEndAdjustment={contentInsetEndAdjustment}
-            // L'ANCRAGE NE S'ARME QUE SI TU ES DÉJÀ EN BAS.
-            //
-            // Il était armé en permanence sur `dataChange` : chaque jeton qui
-            // arrivait rappelait la liste à la fin, où que tu sois. Tu remontais
-            // lire une réponse, l'agent écrivait un mot plus bas, et la vue te
-            // ramenait de force. Impossible de lire pendant que ça travaille.
-            //
-            // Remonter le fil est une DÉCISION : elle coupe l'ancrage, et rien
-            // ne le rétablit tant que tu n'es pas redescendu toi-même au bas.
-            maintainScrollAtEnd={
-              anchoredEndSpace || !ancreEnBas
-                ? false
-                : {
-                    animated: false,
-                    on: {
-                      dataChange: true,
-                      itemLayout: true,
-                      layout: true,
-                    },
-                  }
-            }
-            maintainVisibleContentPosition={{
-              data: true,
-              size: false,
-            }}
-            onScroll={handleScroll}
-            className={cn(
-              "scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain px-3 [overflow-anchor:none] sm:px-5",
-              topFadeEnabled && "chat-timeline-scroll-fade",
-            )}
-            ListHeaderComponent={topFadeEnabled ? TIMELINE_LIST_FADE_HEADER : TIMELINE_LIST_HEADER}
-            ListFooterComponent={TIMELINE_LIST_FOOTER}
-          />
-          <TimelineMinimap
-            items={minimapItems}
-            bottomInset={contentInsetEndAdjustment}
-            hasPersistentGutter={minimapHasPersistentGutter}
-            hitStripWidth={minimapHitStripWidth}
-            stripMap={minimapStripMap}
-            onSelect={(item) => {
-              onManualNavigation();
-              void listRef.current?.scrollToIndex({
-                index: item.rowIndex,
-                animated: true,
-                viewOffset: 24,
-              });
-            }}
-          />
-        </div>
+        <LibelleActiviteCtx value={libelleActivite}>
+          <div ref={setTimelineViewportElement} className="relative h-full min-h-0">
+            <LegendList<MessagesTimelineRow>
+              ref={listRef}
+              data={rows}
+              keyExtractor={keyExtractor}
+              getItemType={getItemType}
+              renderItem={renderItem}
+              estimatedItemSize={90}
+              initialScrollAtEnd
+              {...(anchoredEndSpace ? { anchoredEndSpace } : {})}
+              contentInsetEndAdjustment={contentInsetEndAdjustment}
+              // L'ANCRAGE NE S'ARME QUE SI TU ES DÉJÀ EN BAS.
+              //
+              // Il était armé en permanence sur `dataChange` : chaque jeton qui
+              // arrivait rappelait la liste à la fin, où que tu sois. Tu remontais
+              // lire une réponse, l'agent écrivait un mot plus bas, et la vue te
+              // ramenait de force. Impossible de lire pendant que ça travaille.
+              //
+              // Remonter le fil est une DÉCISION : elle coupe l'ancrage, et rien
+              // ne le rétablit tant que tu n'es pas redescendu toi-même au bas.
+              maintainScrollAtEnd={
+                anchoredEndSpace || !ancreEnBas
+                  ? false
+                  : {
+                      animated: false,
+                      on: {
+                        dataChange: true,
+                        itemLayout: true,
+                        layout: true,
+                      },
+                    }
+              }
+              maintainVisibleContentPosition={{
+                data: true,
+                size: false,
+              }}
+              onScroll={handleScroll}
+              className={cn(
+                "scrollbar-gutter-both h-full min-h-0 overflow-x-hidden overscroll-y-contain px-3 [overflow-anchor:none] sm:px-5",
+                topFadeEnabled && "chat-timeline-scroll-fade",
+              )}
+              ListHeaderComponent={
+                topFadeEnabled ? TIMELINE_LIST_FADE_HEADER : TIMELINE_LIST_HEADER
+              }
+              ListFooterComponent={TIMELINE_LIST_FOOTER}
+            />
+            <TimelineMinimap
+              items={minimapItems}
+              bottomInset={contentInsetEndAdjustment}
+              hasPersistentGutter={minimapHasPersistentGutter}
+              hitStripWidth={minimapHitStripWidth}
+              stripMap={minimapStripMap}
+              onSelect={(item) => {
+                onManualNavigation();
+                void listRef.current?.scrollToIndex({
+                  index: item.rowIndex,
+                  animated: true,
+                  viewOffset: 24,
+                });
+              }}
+            />
+          </div>
+        </LibelleActiviteCtx>
       </TimelineRowActivityCtx>
     </TimelineRowCtx>
   );
@@ -1226,21 +1253,30 @@ function ProposedPlanTimelineRow({
 }
 
 function WorkingTimelineRow({ row }: { row: Extract<TimelineRow, { kind: "working" }> }) {
+  // CE QU'IL FAIT, pas seulement QU'IL fait. Sans libellé prouvé, la ligne
+  // reste celle d'avant — « Working » nu vaut mieux qu'un libellé périmé.
+  const libelleActivite = use(LibelleActiviteCtx);
   return (
     <div className="py-0.5 pl-1.5">
-      <div className="flex items-center gap-2 pt-1 text-[11px] text-muted-foreground/70 tabular-nums">
+      <div className="flex min-w-0 items-center gap-2 pt-1 text-[11px] text-muted-foreground/70 tabular-nums">
         <span className="inline-flex items-center gap-[3px]">
           <span className="h-1 w-1 rounded-full bg-muted-foreground/30 animate-status-pulse" />
           <span className="h-1 w-1 rounded-full bg-muted-foreground/30 animate-status-pulse [animation-delay:200ms]" />
           <span className="h-1 w-1 rounded-full bg-muted-foreground/30 animate-status-pulse [animation-delay:400ms]" />
         </span>
-        <span>
+        <span className="min-w-0 truncate">
           {row.createdAt ? (
             <>
               Working for <WorkingTimer createdAt={row.createdAt} />
             </>
           ) : (
             "Working..."
+          )}
+          {libelleActivite === null ? null : (
+            <>
+              {" · "}
+              <span className="statut-activite">{libelleActivite}</span>
+            </>
           )}
         </span>
       </div>
@@ -2049,21 +2085,6 @@ function workEntryIconName(workEntry: TimelineWorkEntry): WorkEntryIconName {
   }
 
   return workToneIcon(workEntry.tone).iconName;
-}
-
-function capitalizePhrase(value: string): string {
-  const trimmed = value.trim();
-  if (trimmed.length === 0) {
-    return value;
-  }
-  return `${trimmed.charAt(0).toUpperCase()}${trimmed.slice(1)}`;
-}
-
-function toolWorkEntryHeading(workEntry: TimelineWorkEntry): string {
-  if (!workEntry.toolTitle) {
-    return capitalizePhrase(normalizeCompactToolLabel(workEntry.label));
-  }
-  return capitalizePhrase(normalizeCompactToolLabel(workEntry.toolTitle));
 }
 
 const stopRowToggle = (e: { stopPropagation: () => void }) => e.stopPropagation();
