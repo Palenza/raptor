@@ -5,11 +5,13 @@ import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import type {
   ProviderSettingsFormAnnotation,
+  ProviderSettingsFormApercu,
   ProviderSettingsFormControl,
   ProviderSettingsFormSchemaAnnotation,
 } from "@t3tools/contracts";
 
 import { cn } from "../../lib/utils";
+import { ApercuDArguments } from "./ApercuDArguments";
 import { DraftInput } from "../ui/draft-input";
 import { Input } from "../ui/input";
 import { Switch } from "../ui/switch";
@@ -24,6 +26,10 @@ export interface ProviderSettingsFieldModel {
   readonly placeholder?: string | undefined;
   readonly clearWhenEmpty: "omit" | "persist";
   readonly defaultBooleanValue?: boolean | undefined;
+  /** Relit la saisie sous le champ — voir `ApercuDArguments`. */
+  readonly apercu?: ProviderSettingsFormApercu | undefined;
+  /** La commande par défaut ; son premier mot cède au binaire configuré. */
+  readonly apercuCommande?: readonly string[] | undefined;
 }
 
 function titleizeFieldKey(key: string): string {
@@ -106,9 +112,28 @@ export function deriveProviderSettingsFields(
           ...(formAnnotation.control === "switch"
             ? { defaultBooleanValue: readFieldBooleanDefault(fieldSchema) }
             : {}),
+          ...(formAnnotation.apercu !== undefined ? { apercu: formAnnotation.apercu } : {}),
+          ...(formAnnotation.apercuCommande !== undefined
+            ? { apercuCommande: formAnnotation.apercuCommande }
+            : {}),
         } satisfies ProviderSettingsFieldModel,
       ];
     });
+}
+
+/**
+ * LA COMMANDE TELLE QU'ELLE SERA LANCÉE, binaire configuré compris.
+ *
+ * L'annotation porte « codex app-server ». Si l'instance a un chemin de
+ * binaire à elle — c'est le champ juste au-dessus — c'est LUI qui sera
+ * exécuté. Montrer « codex » à quelqu'un qui lance `/opt/homebrew/bin/codex`
+ * serait un aperçu qui ment, donc pire que pas d'aperçu : il aurait l'autorité
+ * d'une preuve sans en être une.
+ */
+function commandeReelle(commande: readonly string[], config: unknown): readonly string[] {
+  const binaire = readProviderConfigString(config, "binaryPath").trim();
+  if (binaire.length === 0 || commande.length === 0) return commande;
+  return [binaire, ...commande.slice(1)];
 }
 
 export function readProviderConfigString(config: unknown, key: string): string {
@@ -269,6 +294,13 @@ function ProviderSettingsFieldRow({
           />
         )}
         {description}
+        {field.apercu === undefined ? null : (
+          <ApercuDArguments
+            saisie={readProviderConfigString(value, field.key)}
+            mode={field.apercu}
+            commande={commandeReelle(field.apercuCommande ?? [], value)}
+          />
+        )}
       </label>
     </FieldFrame>
   );

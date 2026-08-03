@@ -54,7 +54,6 @@ export type ReglagesDeSon = {
   readonly failure: boolean;
 };
 
-
 export type AvisDeBureau = {
   readonly genre: DesktopSystemNotificationKind;
   readonly titre: string;

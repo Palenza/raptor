@@ -217,11 +217,34 @@ const makeBinaryPathSetting = (fallback: string) =>
 
 export type ProviderSettingsFormControl = "text" | "password" | "textarea" | "switch";
 
+/**
+ * COMMENT UN CHAMP D'ARGUMENTS EST RELU SOUS LA SAISIE.
+ *
+ * `jetons` — les mots partent verbatim au CLI (Codex : `codexAppServerArgs`).
+ * `drapeaux` — seules les options `--x` survivent, dans un enregistrement
+ * (Claude : `parseCliArgs(launchArgs).flags`, `ClaudeAdapter.ts:3613`).
+ *
+ * Deux fournisseurs, le même intitulé « Launch arguments », deux destins.
+ * L'aperçu est déclaré ICI, à côté du champ, parce que c'est le schéma qui
+ * sait lequel des deux s'applique — pas le composant qui le dessine.
+ */
+export type ProviderSettingsFormApercu = "jetons" | "drapeaux";
+
 export interface ProviderSettingsFormAnnotation {
   readonly control?: ProviderSettingsFormControl | undefined;
   readonly placeholder?: string | undefined;
   readonly hidden?: boolean | undefined;
   readonly clearWhenEmpty?: "omit" | "persist" | undefined;
+  /** Relit la saisie sous le champ et montre ce qui sera VRAIMENT lancé. */
+  readonly apercu?: ProviderSettingsFormApercu | undefined;
+  /**
+   * La commande, telle qu'elle est lancée par défaut. Le premier élément est
+   * remplacé par le chemin de binaire configuré s'il y en a un : sinon
+   * l'aperçu montrerait « codex » à quelqu'un qui lance
+   * `/opt/homebrew/bin/codex`, et un aperçu qui ment est pire que pas
+   * d'aperçu du tout.
+   */
+  readonly apercuCommande?: readonly string[] | undefined;
 }
 
 export interface ProviderSettingsFormSchemaAnnotation {
@@ -297,6 +320,12 @@ export const CodexSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Launch arguments",
         description: "Additional CLI arguments passed to codex app-server on session start.",
+        providerSettingsForm: {
+          // Verbatim : `codexAppServerArgs` place les jetons tels quels après
+          // `app-server`. Ce que tu écris est ce qui part.
+          apercu: "jetons",
+          apercuCommande: ["codex", "app-server"],
+        },
       }),
     ),
     customModels: Schema.Array(Schema.String).pipe(
@@ -344,6 +373,10 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         providerSettingsForm: {
           placeholder: "e.g. --chrome",
           clearWhenEmpty: "omit",
+          // Pas verbatim : `ClaudeAdapter.ts:3613` ne garde que `.flags`. Un
+          // mot sans « -- » est jeté, un drapeau répété écrase le précédent.
+          apercu: "drapeaux",
+          apercuCommande: ["claude"],
         },
       }),
     ),

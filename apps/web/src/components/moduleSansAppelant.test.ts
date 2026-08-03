@@ -72,7 +72,17 @@ describe("aucun composant exporté ne reste sans appelant", () => {
       const relatif = NodePath.relative(RACINE, chemin);
       if (SANS_APPELANT_ASSUME[nom] !== undefined) continue;
       // Un import cite le NOM du fichier : `from "./SkillsSettingsPanel"`.
-      const cite = source.split(`/${nom}"`).length - 1 + (source.split(`"./${nom}"`).length - 1);
+      //
+      // ⚠️ L'extension est FACULTATIVE dans ce dépôt — `from "./X.tsx"`
+      // compile aussi bien que `from "./X"`. Ne chercher que la forme nue
+      // faisait accuser d'orphelinat un module parfaitement importé, le
+      // 03/08 : le garde ne mesurait pas ce qu'il croyait mesurer, et sa
+      // sanction poussait à changer un style d'import qui n'était pas le
+      // sujet. Un détecteur qui accuse le sain enseigne à le contourner.
+      const cite = [`/${nom}"`, `/${nom}.tsx"`, `/${nom}.ts"`].reduce(
+        (total, forme) => total + source.split(forme).length - 1,
+        0,
+      );
       if (cite === 0) orphelins.push(relatif);
     }
 
