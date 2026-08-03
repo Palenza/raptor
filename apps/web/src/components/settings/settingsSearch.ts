@@ -145,6 +145,30 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "notify-agent-finished",
+    title: "Agent finished",
+    to: "/settings/general",
+    keywords: ["notification", "notifications", "terminé", "son", "sound"],
+  },
+  {
+    id: "notify-permission-required",
+    title: "Permission required",
+    to: "/settings/general",
+    keywords: ["notification", "notifications", "approbation", "approval", "saisie"],
+  },
+  {
+    id: "notify-error",
+    title: "Error",
+    to: "/settings/general",
+    keywords: ["notification", "notifications", "erreur", "échec", "failure"],
+  },
+  {
+    id: "notification-test",
+    title: "Test notification",
+    to: "/settings/general",
+    keywords: ["essai", "notifications"],
+  },
+  {
     id: "diagnostics",
     title: "Diagnostics",
     to: "/settings/general",

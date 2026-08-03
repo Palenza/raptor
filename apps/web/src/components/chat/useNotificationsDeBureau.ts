@@ -1,4 +1,7 @@
+import type { DesktopSystemNotificationKind } from "@t3tools/contracts";
 import { useEffect, useRef } from "react";
+
+import { getClientSettings } from "../../hooks/useSettings";
 
 /**
  * PRÉVENIR QUAND LA FENÊTRE N'EST PAS REGARDÉE — et seulement là.
@@ -12,6 +15,11 @@ import { useEffect, useRef } from "react";
  * `notifyOnFailure`) — mais elle ne servait qu'au relais push mobile. On câble
  * la même sur la surface de BUREAU plutôt que d'en créer une seconde : deux
  * taxonomies pour la même chose divergent en silence.
+ *
+ * Deux étages, deux métiers : ce module DÉCIDE (quel évènement, quel genre,
+ * silence ou pas — pur, testé sans app) ; le shell desktop AFFICHE (notification
+ * macOS native avec un son par genre, via `desktopBridge.showSystemNotification`).
+ * Hors du shell, la Notification web reste le repli.
  */
 
 export type EtatDAttente = {
@@ -25,7 +33,16 @@ export type EtatDAttente = {
   readonly erreur: string | null;
 };
 
+/** Les trois interrupteurs des Réglages — « permission » couvre approbation ET
+ * saisie : les deux formes d'un agent bloqué sur toi. */
+export type ReglagesDAvis = {
+  readonly completion: boolean;
+  readonly permission: boolean;
+  readonly failure: boolean;
+};
+
 export type AvisDeBureau = {
+  readonly genre: DesktopSystemNotificationKind;
   readonly titre: string;
   readonly corps: string;
 };
@@ -36,38 +53,51 @@ export type AvisDeBureau = {
  * « ça notifie » mais « ça se TAIT » : une notification de trop apprend à
  * ignorer le canal, et le jour où elle compte, personne ne regarde plus.
  *
- * Trois silences, chacun délibéré :
+ * Quatre silences, chacun délibéré :
  *  · fenêtre regardée → l'interface montre DÉJÀ la demande, doubler est du bruit ;
  *  · pas de montée du compte → un re-rendu ne crée aucune attente nouvelle ;
  *  · permission non accordée → on ne la redemande JAMAIS de force, une
- *    demande surgie en plein travail est l'interruption qu'on veut supprimer.
+ *    demande surgie en plein travail est l'interruption qu'on veut supprimer ;
+ *  · interrupteur éteint → un genre coupé se tait, mais ne COUVRE pas les
+ *    autres : couper « terminé » ne doit jamais étouffer une erreur.
  */
 export function aviserOuSeTaire(input: {
   readonly avant: EtatDAttente;
   readonly apres: EtatDAttente;
   readonly fenetreRegardee: boolean;
   readonly permissionAccordee: boolean;
+  readonly reglages: ReglagesDAvis;
 }): AvisDeBureau | null {
   if (input.fenetreRegardee || !input.permissionAccordee) return null;
   // L'ORDRE EST UN CHOIX, pas un hasard : ce qui BLOQUE l'agent passe devant ce
   // qui informe. Un tour qui attend ton feu vert ne repartira jamais seul ; un
   // tour fini, lui, a déjà rendu son travail. Et jamais deux avis d'un coup —
   // deux notifications simultanées, c'est la moitié qui ne sera pas lue.
-  if (input.apres.approbationsEnAttente > input.avant.approbationsEnAttente) {
-    return { titre: "Approbation attendue", corps: "Raptor attend ton feu vert pour continuer." };
-  }
-  if (input.apres.saisiesEnAttente > input.avant.saisiesEnAttente) {
-    return { titre: "Saisie attendue", corps: "Raptor a besoin d'une réponse de ta part." };
+  if (input.reglages.permission) {
+    if (input.apres.approbationsEnAttente > input.avant.approbationsEnAttente) {
+      return {
+        genre: "permission",
+        titre: "Approbation attendue",
+        corps: "Raptor attend ton feu vert pour continuer.",
+      };
+    }
+    if (input.apres.saisiesEnAttente > input.avant.saisiesEnAttente) {
+      return {
+        genre: "permission",
+        titre: "Saisie attendue",
+        corps: "Raptor a besoin d'une réponse de ta part.",
+      };
+    }
   }
   // APPARITION de l'erreur, pas sa présence : sans ça, une erreur affichée
   // re-sonnerait à chaque re-rendu tant qu'elle reste à l'écran.
-  if (input.avant.erreur === null && input.apres.erreur !== null) {
-    return { titre: "Tour en échec", corps: input.apres.erreur };
+  if (input.reglages.failure && input.avant.erreur === null && input.apres.erreur !== null) {
+    return { genre: "failure", titre: "Tour en échec", corps: input.apres.erreur };
   }
   // RETOMBÉE du tour, pas son arrêt : au repos, `tourEnCours` est faux en
   // permanence — notifier là-dessus sonnerait sans fin.
-  if (input.avant.tourEnCours && !input.apres.tourEnCours) {
-    return { titre: "Réponse prête", corps: "Raptor a fini de travailler." };
+  if (input.reglages.completion && input.avant.tourEnCours && !input.apres.tourEnCours) {
+    return { genre: "completion", titre: "Réponse prête", corps: "Raptor a fini de travailler." };
   }
   return null;
 }
@@ -77,8 +107,77 @@ export function aviserOuSeTaire(input: {
  * dans le navigateur pendant que l'agent tourne. */
 const fenetreRegardee = (): boolean => !document.hidden && document.hasFocus();
 
+/** Le pont desktop, si ce rendu vit dans le shell Electron ET que le shell
+ * connaît déjà ce canal — un shell plus vieux que le web retombe sur la
+ * Notification du navigateur au lieu de planter. */
+const pontSysteme = () =>
+  typeof window === "undefined" ? undefined : window.desktopBridge?.showSystemNotification;
+
+/** Dans le shell, l'OS n'exige aucune permission ; sur le web, elle se lit. */
 const permissionAccordee = (): boolean =>
-  typeof Notification !== "undefined" && Notification.permission === "granted";
+  pontSysteme() !== undefined ||
+  (typeof Notification !== "undefined" && Notification.permission === "granted");
+
+const reglagesCourants = (): ReglagesDAvis => {
+  const settings = getClientSettings();
+  return {
+    completion: settings.systemNotifyOnCompletion,
+    permission: settings.systemNotifyOnPermission,
+    failure: settings.systemNotifyOnFailure,
+  };
+};
+
+/** Livre un avis déjà arbitré : natif (son distinct par genre) dans le shell,
+ * Notification web sinon. Ne lève jamais — confort, pas chemin critique. */
+function livrerAvisDeBureau(avis: AvisDeBureau): void {
+  const montrer = pontSysteme();
+  if (montrer !== undefined) {
+    void montrer({ kind: avis.genre, title: avis.titre, body: avis.corps }).catch(() => {
+      // Un pont qui échoue ne doit JAMAIS casser la session.
+    });
+    return;
+  }
+  try {
+    new Notification(avis.titre, { body: avis.corps, tag: "t3code-attente" });
+  } catch {
+    // Une notification qui échoue ne doit JAMAIS casser la session : c'est
+    // un confort, pas un chemin critique.
+  }
+}
+
+/**
+ * LE BOUTON D'ESSAI des Réglages passe par ici : même chemin de livraison que
+ * les vrais évènements, sans en attendre un. Il court-circuite exprès la garde
+ * « fenêtre regardée » — on appuie forcément l'app au premier plan — et c'est
+ * ce qui en fait une preuve : si l'essai sonne, le câblage entier est vivant.
+ *
+ * Rend `false` quand rien n'est parti (permission refusée, OS sans support) —
+ * l'appelant explique alors pourquoi au lieu de laisser un bouton muet.
+ */
+export async function envoyerNotificationDEssai(): Promise<boolean> {
+  const avis: AvisDeBureau = {
+    genre: "completion",
+    titre: "Notification d'essai",
+    corps: "Le canal fonctionne : Raptor te préviendra ici.",
+  };
+  const montrer = pontSysteme();
+  if (montrer !== undefined) {
+    return montrer({ kind: avis.genre, title: avis.titre, body: avis.corps }).catch(() => false);
+  }
+  if (typeof Notification === "undefined") return false;
+  // Sur le web, la demande de permission vit ICI — sous le clic, jamais en
+  // plein travail : une demande surgie sans geste est l'interruption même
+  // qu'on veut supprimer.
+  const permission =
+    Notification.permission === "granted" ? "granted" : await Notification.requestPermission();
+  if (permission !== "granted") return false;
+  try {
+    new Notification(avis.titre, { body: avis.corps, tag: "t3code-attente" });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export function useNotificationsDeBureau(etat: EtatDAttente): void {
   const precedent = useRef<EtatDAttente>(etat);
@@ -89,14 +188,13 @@ export function useNotificationsDeBureau(etat: EtatDAttente): void {
       apres: etat,
       fenetreRegardee: fenetreRegardee(),
       permissionAccordee: permissionAccordee(),
+      // Lus à l'instant de la décision, pas à l'abonnement : le snapshot
+      // client est déjà tenu à jour par useSettings, et un interrupteur
+      // basculé doit agir sur l'évènement SUIVANT sans re-câbler l'effet.
+      reglages: reglagesCourants(),
     });
     precedent.current = etat;
     if (avis === null) return;
-    try {
-      new Notification(avis.titre, { body: avis.corps, tag: "t3code-attente" });
-    } catch {
-      // Une notification qui échoue ne doit JAMAIS casser la session : c'est
-      // un confort, pas un chemin critique.
-    }
+    livrerAvisDeBureau(avis);
   }, [etat]);
 }

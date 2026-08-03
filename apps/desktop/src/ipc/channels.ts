@@ -3,6 +3,7 @@ export const CONFIRM_CHANNEL = "desktop:confirm";
 export const SET_THEME_CHANNEL = "desktop:set-theme";
 export const CONTEXT_MENU_CHANNEL = "desktop:context-menu";
 export const OPEN_EXTERNAL_CHANNEL = "desktop:open-external";
+export const SHOW_SYSTEM_NOTIFICATION_CHANNEL = "desktop:show-system-notification";
 export const MENU_ACTION_CHANNEL = "desktop:menu-action";
 /**
  * « L'application s'en va » — émis au tout début de `before-quit`, AVANT que

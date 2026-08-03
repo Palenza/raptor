@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { aviserOuSeTaire } from "./useNotificationsDeBureau";
+import { aviserOuSeTaire, type EtatDAttente } from "./useNotificationsDeBureau";
 
 /**
  * Ce qui se teste ici n'est pas « ça notifie » — c'est SURTOUT « ça se tait ».
@@ -13,7 +13,12 @@ const rien = {
   tourEnCours: false,
   erreur: null,
 };
-const enArrierePlan = { fenetreRegardee: false, permissionAccordee: true };
+const toutActive = { completion: true, permission: true, failure: true };
+const enArrierePlan = {
+  fenetreRegardee: false,
+  permissionAccordee: true,
+  reglages: toutActive,
+};
 
 describe("aviserOuSeTaire", () => {
   it("prévient quand une approbation arrive et que la fenêtre n'est pas regardée", () => {
@@ -32,6 +37,7 @@ describe("aviserOuSeTaire", () => {
       apres: { ...rien, approbationsEnAttente: 1, saisiesEnAttente: 0 },
       fenetreRegardee: true,
       permissionAccordee: true,
+      reglages: toutActive,
     });
     expect(avis).toBeNull();
   });
@@ -49,6 +55,7 @@ describe("aviserOuSeTaire", () => {
       apres: { ...rien, approbationsEnAttente: 1, saisiesEnAttente: 0 },
       fenetreRegardee: false,
       permissionAccordee: false,
+      reglages: toutActive,
     });
     expect(avis).toBeNull();
   });
@@ -106,5 +113,73 @@ describe("aviserOuSeTaire", () => {
       ...enArrierePlan,
     });
     expect(avis?.titre).toBe("Tour en échec");
+  });
+
+  // ── Le GENRE porté par chaque avis : c'est lui qui choisit le son ──────────
+  // Le shell macOS joue un son par genre. Un avis sans genre juste — ou deux
+  // familles fondues en une — rendrait les sons menteurs.
+  it("étiquette chaque avis de son genre", () => {
+    const genreDe = (apres: Partial<EtatDAttente>) =>
+      aviserOuSeTaire({
+        avant: { ...rien, tourEnCours: true },
+        apres: { ...rien, ...apres },
+        ...enArrierePlan,
+      })?.genre;
+
+    expect(genreDe({ approbationsEnAttente: 1, tourEnCours: true })).toBe("permission");
+    expect(genreDe({ saisiesEnAttente: 1, tourEnCours: true })).toBe("permission");
+    expect(genreDe({ erreur: "boum" })).toBe("failure");
+    expect(genreDe({})).toBe("completion");
+  });
+
+  // ── Les trois interrupteurs des Réglages ──────────────────────────────────
+  it("un genre coupé se tait", () => {
+    expect(
+      aviserOuSeTaire({
+        avant: rien,
+        apres: { ...rien, approbationsEnAttente: 1 },
+        ...enArrierePlan,
+        reglages: { ...toutActive, permission: false },
+      }),
+    ).toBeNull();
+    expect(
+      aviserOuSeTaire({
+        avant: rien,
+        apres: { ...rien, erreur: "boum" },
+        ...enArrierePlan,
+        reglages: { ...toutActive, failure: false },
+      }),
+    ).toBeNull();
+    expect(
+      aviserOuSeTaire({
+        avant: { ...rien, tourEnCours: true },
+        apres: rien,
+        ...enArrierePlan,
+        reglages: { ...toutActive, completion: false },
+      }),
+    ).toBeNull();
+  });
+
+  // Couper un genre ne doit jamais ÉTOUFFER les autres : une approbation
+  // coupée laisse passer l'erreur qui monte au même instant. Sans ce garde,
+  // désactiver « permission » rendrait l'app plus silencieuse que promis.
+  it("un genre coupé ne couvre pas les autres", () => {
+    const avis = aviserOuSeTaire({
+      avant: rien,
+      apres: { ...rien, approbationsEnAttente: 1, erreur: "boum" },
+      ...enArrierePlan,
+      reglages: { ...toutActive, permission: false },
+    });
+    expect(avis?.genre).toBe("failure");
+  });
+
+  it("tout coupé = silence total, même quand tout arrive à la fois", () => {
+    const avis = aviserOuSeTaire({
+      avant: { ...rien, tourEnCours: true },
+      apres: { ...rien, approbationsEnAttente: 1, saisiesEnAttente: 1, erreur: "boum" },
+      ...enArrierePlan,
+      reglages: { completion: false, permission: false, failure: false },
+    });
+    expect(avis).toBeNull();
   });
 });

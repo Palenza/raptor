@@ -69,6 +69,7 @@ import {
 } from "../../components/desktopUpdate.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
+import { envoyerNotificationDEssai } from "../chat/useNotificationsDeBureau";
 import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
@@ -1752,6 +1753,119 @@ export function GeneralSettingsPanel() {
                 }}
               />
             </div>
+          }
+        />
+      </SettingsSection>
+
+      {/* Notifications SYSTÈME — la réponse au 01/08 : un agent qui attend une
+          permission, fenêtre en arrière-plan, ne doit plus jamais attendre en
+          silence. La règle (quel évènement, focus → silence) vit et se teste
+          dans useNotificationsDeBureau.ts ; ces trois interrupteurs ne font que
+          la paramétrer. */}
+      <SettingsSection title="Notifications">
+        <SettingsRow
+          {...searchableSetting("notify-agent-finished")}
+          description="System notification when an agent finishes a turn while the app is in the background."
+          resetAction={
+            settings.systemNotifyOnCompletion !==
+            DEFAULT_UNIFIED_SETTINGS.systemNotifyOnCompletion ? (
+              <SettingResetButton
+                label="agent finished notifications"
+                onClick={() =>
+                  updateSettings({
+                    systemNotifyOnCompletion: DEFAULT_UNIFIED_SETTINGS.systemNotifyOnCompletion,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemNotifyOnCompletion}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemNotifyOnCompletion: Boolean(checked) })
+              }
+              aria-label="Notify when an agent finishes"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("notify-permission-required")}
+          description="System notification when an agent is blocked waiting for your approval or an answer."
+          resetAction={
+            settings.systemNotifyOnPermission !==
+            DEFAULT_UNIFIED_SETTINGS.systemNotifyOnPermission ? (
+              <SettingResetButton
+                label="permission required notifications"
+                onClick={() =>
+                  updateSettings({
+                    systemNotifyOnPermission: DEFAULT_UNIFIED_SETTINGS.systemNotifyOnPermission,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemNotifyOnPermission}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemNotifyOnPermission: Boolean(checked) })
+              }
+              aria-label="Notify when an agent needs a permission"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("notify-error")}
+          description="System notification when a turn fails while the app is in the background."
+          resetAction={
+            settings.systemNotifyOnFailure !== DEFAULT_UNIFIED_SETTINGS.systemNotifyOnFailure ? (
+              <SettingResetButton
+                label="error notifications"
+                onClick={() =>
+                  updateSettings({
+                    systemNotifyOnFailure: DEFAULT_UNIFIED_SETTINGS.systemNotifyOnFailure,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemNotifyOnFailure}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemNotifyOnFailure: Boolean(checked) })
+              }
+              aria-label="Notify when a turn fails"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("notification-test")}
+          description="Send a sample notification through the same channel as real events, so you can check it reaches you."
+          control={
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                void envoyerNotificationDEssai().then((envoyee) => {
+                  if (envoyee) return;
+                  // Un bouton muet est le pire des états : il a l'air de
+                  // marcher. Quand rien n'est parti, on dit pourquoi.
+                  toastManager.add({
+                    type: "error",
+                    title: "Notification not sent",
+                    description:
+                      "Notifications are blocked or unavailable on this device. Check the system notification permissions for Raptor, then try again.",
+                  });
+                });
+              }}
+            >
+              Send a test notification
+            </Button>
           }
         />
       </SettingsSection>
