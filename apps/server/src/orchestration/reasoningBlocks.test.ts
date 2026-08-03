@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   appendReasoningDelta,
+  dureeDeReflexion,
   markReasoningFlushed,
   MAX_REASONING_CHARS,
   openReasoningBlock,
@@ -9,9 +10,13 @@ import {
   REASONING_FLUSH_CHARS,
   reasoningActivity,
   reasoningActivityId,
+  REASONING_SUMMARY,
+  resumeDeReflexion,
   shouldFlushReasoning,
   type ReasoningBlock,
 } from "./reasoningBlocks.ts";
+
+const INSTANT_DU_BLOC = "2026-08-02T10:00:00.000Z";
 
 const bloc = (surcharge: Partial<ReasoningBlock> = {}): ReasoningBlock => ({
   ...openReasoningBlock({
@@ -86,10 +91,11 @@ describe("les blocs de réflexion", () => {
         appendReasoningDelta(bloc(), "x".repeat(MAX_REASONING_CHARS)),
         "y".repeat(12),
       );
-      const charge = reasoningActivity({ turnId: null, block: deborde }).payload as Record<
-        string,
-        unknown
-      >;
+      const charge = reasoningActivity({
+        turnId: null,
+        block: deborde,
+        maintenant: INSTANT_DU_BLOC,
+      }).payload as Record<string, unknown>;
 
       expect(charge.truncated).toBe(true);
       expect(charge.limit).toBe(MAX_REASONING_CHARS);
@@ -100,6 +106,7 @@ describe("les blocs de réflexion", () => {
       const charge = reasoningActivity({
         turnId: null,
         block: appendReasoningDelta(bloc(), "court"),
+        maintenant: INSTANT_DU_BLOC,
       }).payload as Record<string, unknown>;
 
       expect(charge.truncated).toBeUndefined();
@@ -116,8 +123,8 @@ describe("les blocs de réflexion", () => {
       const debut = appendReasoningDelta(bloc(), "Je ");
       const suite = appendReasoningDelta(markReasoningFlushed(debut), "cherche.");
 
-      const a = reasoningActivity({ turnId: null, block: debut });
-      const b = reasoningActivity({ turnId: null, block: suite });
+      const a = reasoningActivity({ turnId: null, block: debut, maintenant: INSTANT_DU_BLOC });
+      const b = reasoningActivity({ turnId: null, block: suite, maintenant: INSTANT_DU_BLOC });
 
       expect(a.id).toBe(b.id);
       expect(b.payload).toMatchObject({ detail: "Je cherche." });
@@ -147,8 +154,8 @@ describe("les blocs de réflexion", () => {
       const debut = appendReasoningDelta(bloc(), "a");
       const plusTard = appendReasoningDelta(markReasoningFlushed(debut), "b".repeat(200));
 
-      const a = reasoningActivity({ turnId: null, block: debut });
-      const b = reasoningActivity({ turnId: null, block: plusTard });
+      const a = reasoningActivity({ turnId: null, block: debut, maintenant: INSTANT_DU_BLOC });
+      const b = reasoningActivity({ turnId: null, block: plusTard, maintenant: INSTANT_DU_BLOC });
 
       expect(b.createdAt).toBe(a.createdAt);
       expect(b.sequence).toBe(a.sequence);
@@ -166,6 +173,7 @@ describe("les blocs de réflexion", () => {
       const activite = reasoningActivity({
         turnId: null,
         block: appendReasoningDelta(sansNumero, "a"),
+        maintenant: INSTANT_DU_BLOC,
       });
 
       expect(activite.sequence).toBeUndefined();
@@ -178,10 +186,78 @@ describe("les blocs de réflexion", () => {
       const activite = reasoningActivity({
         turnId: null,
         block: appendReasoningDelta(bloc(), "a"),
+        maintenant: INSTANT_DU_BLOC,
       });
 
       expect(activite.tone).toBe("info");
       expect(activite.kind).toBe(REASONING_ACTIVITY_KIND);
+    });
+  });
+  /**
+   * LA DURÉE — ce qui manquait pour juger l'effort qu'on paie.
+   *
+   * « Thinking » seul ne distingue pas une pensée de deux secondes d'une de
+   * quarante. Ces tests sont la seule chose qui empêche la durée de
+   * redisparaître : le libellé pourrait redevenir une constante sans qu'un
+   * seul autre test ne rougisse.
+   */
+  describe("la durée d'une réflexion", () => {
+    /**
+     * Un instant, à N secondes du début. Construit par CHAÎNE, sans `Date` :
+     * le dépôt interdit `new Date()` (les dates passent par `DateTime`
+     * d'Effect), et un test qui lit à voix haute — « 10:03:05 » — vaut mieux
+     * qu'une arithmétique de millisecondes qu'il faut dérouler dans sa tête.
+     */
+    const T = (secondes: number) => {
+      const mm = String(Math.floor(secondes / 60)).padStart(2, "0");
+      const ss = String(secondes % 60).padStart(2, "0");
+      return `2026-08-02T10:${mm}:${ss}.000Z`;
+    };
+
+    it("se TAIT sous le seuil — une durée qui clignote est du bruit", () => {
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(0) })).toBe(null);
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(1) })).toBe(null);
+      // Le libellé reste alors exactement celui d'avant : aucun bruit ajouté
+      // sur les pensées courtes, qui sont la majorité.
+      expect(resumeDeReflexion({ debut: T(0), maintenant: T(1) })).toBe(REASONING_SUMMARY);
+    });
+
+    it("s'écrit en secondes, puis en minutes", () => {
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(2) })).toBe("2s");
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(39) })).toBe("39s");
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(59) })).toBe("59s");
+      // « 3m » et non « 3m 0s » : le zéro ne dit rien.
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(180) })).toBe("3m");
+      expect(dureeDeReflexion({ debut: T(0), maintenant: T(185) })).toBe("3m 5s");
+    });
+
+    it("le libellé porte la durée quand elle vaut d'être dite", () => {
+      // LE CAS DE LA PLAINTE : deux secondes contre quarante, enfin lisibles.
+      expect(resumeDeReflexion({ debut: T(0), maintenant: T(2) })).toBe("Thinking · 2s");
+      expect(resumeDeReflexion({ debut: T(0), maintenant: T(40) })).toBe("Thinking · 40s");
+    });
+
+    it("ne rend JAMAIS « NaN » ni une durée négative", () => {
+      // Un horodatage illisible ou un flux rejoué dans le désordre. Ce n'est
+      // pas de la défense décorative : « Thinking · NaNs » à l'écran est pire
+      // que pas de durée du tout, et c'est exactement ce qu'un `Date.parse`
+      // non gardé produit.
+      expect(dureeDeReflexion({ debut: "pas une date", maintenant: T(10) })).toBe(null);
+      expect(dureeDeReflexion({ debut: T(0), maintenant: "pas une date" })).toBe(null);
+      expect(dureeDeReflexion({ debut: T(10), maintenant: T(0) })).toBe(null);
+      expect(resumeDeReflexion({ debut: T(10), maintenant: T(0) })).toBe(REASONING_SUMMARY);
+    });
+
+    it("l'activité émise PORTE la durée — pas seulement la fonction pure", () => {
+      // Sans ce test, on pourrait calculer la durée parfaitement et ne jamais
+      // la brancher sur le libellé envoyé au client. C'est le maillon que le
+      // sabotage vise.
+      const activite = reasoningActivity({
+        turnId: null,
+        block: bloc({ createdAt: T(0) }),
+        maintenant: T(12),
+      });
+      expect(activite.summary).toBe("Thinking · 12s");
     });
   });
 });

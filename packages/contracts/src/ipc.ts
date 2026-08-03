@@ -968,6 +968,37 @@ export const DesktopPreviewAutomationWaitForInputSchema = Schema.Struct({
   input: PreviewAutomationWaitForInput,
 });
 
+/**
+ * System-notification event kinds, mirroring the relay push taxonomy
+ * (relay.ts): "permission" folds `notifyOnApproval` and `notifyOnInput`
+ * together — both mean the agent is blocked waiting on the user. The desktop
+ * shell maps each kind to a distinct system sound, so the user knows what
+ * happened before reading a word.
+ */
+export const DesktopSystemNotificationKindSchema = Schema.Literals([
+  "completion",
+  "permission",
+  "failure",
+]);
+export type DesktopSystemNotificationKind = typeof DesktopSystemNotificationKindSchema.Type;
+
+export const DesktopSystemNotificationInputSchema = Schema.Struct({
+  kind: DesktopSystemNotificationKindSchema,
+  title: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
+  body: Schema.String,
+  /**
+   * Le son accompagne-t-il cette notification ? Deux axes indépendants : le
+   * genre choisit LEQUEL, ce drapeau décide s'il y en a un. Le renderer
+   * tranche — lui seul lit les réglages.
+   *
+   * OBLIGATOIRE À DESSEIN. Un défaut aurait laissé un appelant ne pas
+   * décider, et le silence serait revenu par accident sur un chemin oublié.
+   * Ici le compilateur exige le choix à chaque site d'appel.
+   */
+  avecSon: Schema.Boolean,
+});
+export type DesktopSystemNotificationInput = typeof DesktopSystemNotificationInputSchema.Type;
+
 export interface DesktopBridge {
   getAppBranding: () => DesktopAppBranding | null;
   // One bootstrap per pool instance currently registered with bootstrap
@@ -1030,6 +1061,13 @@ export interface DesktopBridge {
     position?: { x: number; y: number },
   ) => Promise<T | null>;
   openExternal: (url: string) => Promise<boolean>;
+  /**
+   * Native OS notification with a per-kind system sound. Resolves `false`
+   * when the OS reports notifications unsupported — the caller decides
+   * whether that silence is worth surfacing (the test button does; the
+   * event path stays quiet: a notification is comfort, never a critical path).
+   */
+  showSystemNotification: (input: DesktopSystemNotificationInput) => Promise<boolean>;
   onMenuAction: (listener: (action: string) => void) => () => void;
   /**
    * « L'application s'en va » — émis au tout début de la fermeture, AVANT que

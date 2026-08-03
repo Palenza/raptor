@@ -4,7 +4,7 @@ import {
   scopeProjectRef,
   scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
-import { DEFAULT_RUNTIME_MODE, type ScopedProjectRef } from "@t3tools/contracts";
+import { type ClientSettings, type RuntimeMode, type ScopedProjectRef } from "@t3tools/contracts";
 import { useParams, useRouter } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 import {
@@ -27,6 +27,34 @@ import { resolveThreadRouteTarget } from "../threadRoutes";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
 
+/**
+ * Sélecteur au niveau MODULE, jamais en ligne : `useClientSettings` le garde
+ * en dépendance d'un `useMemo`. Une flèche recréée à chaque rendu invaliderait
+ * le mémo à chaque fois — le réglage marcherait toujours, mais en re-calculant
+ * pour rien à chaque frappe.
+ */
+const selectDefaultRuntimeMode = (settings: ClientSettings): RuntimeMode =>
+  settings.defaultRuntimeMode;
+
+/**
+ * LE MODE D'UN FIL NEUF — une décision minuscule, isolée pour être éprouvée.
+ *
+ * Elle tient en une ligne, et c'est précisément pour ça qu'elle méritait de
+ * sortir du hook : à l'intérieur, elle n'était protégée par rien. Un `??`
+ * remplacé par une constante en dur serait passé sans un seul rouge, et le
+ * réglage serait redevenu décoratif — la panne exacte que ce chantier combat.
+ *
+ * La règle : le mode REPORTÉ d'un fil qu'on prolonge passe devant le réglage.
+ * Continuer un travail en gardant ses droits est plus attendu que le voir
+ * retomber sur un défaut global.
+ */
+export function modeDunNouveauFil(input: {
+  readonly reporte: RuntimeMode | null | undefined;
+  readonly defaut: RuntimeMode;
+}): RuntimeMode {
+  return input.reporte ?? input.defaut;
+}
+
 export function useNewThreadHandler() {
   const projects = useProjects();
   // New-thread defaults are a user preference, and the settings UI only ever
@@ -36,6 +64,10 @@ export function useNewThreadHandler() {
   // set those values on a remote server.
   const primaryServerSettings = useAtomValue(primaryServerSettingsAtom);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
+  // Le mode d'exécution des fils NEUFS. Il ne touche pas les fils déjà
+  // ouverts, qui gardent le leur — un réglage qui reconfigurerait à distance
+  // une session en cours serait une surprise, pas une préférence.
+  const defaultRuntimeMode = useClientSettings(selectDefaultRuntimeMode);
   const router = useRouter();
   const getCurrentRouteTarget = useCallback(() => {
     const currentRouteParams = router.state.matches[router.state.matches.length - 1]?.params ?? {};
@@ -258,7 +290,10 @@ export function useNewThreadHandler() {
               envMode: initialEnvMode,
               newWorktreesStartFromOrigin: primaryServerSettings.newWorktreesStartFromOrigin,
             }),
-          runtimeMode: carryRuntimeMode ?? DEFAULT_RUNTIME_MODE,
+          runtimeMode: modeDunNouveauFil({
+            reporte: carryRuntimeMode,
+            defaut: defaultRuntimeMode,
+          }),
           ...(carryInteractionMode ? { interactionMode: carryInteractionMode } : {}),
         });
         applyStickyState(draftId);

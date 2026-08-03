@@ -23,6 +23,7 @@ import {
   type BackgroundActivityProfile,
   type BackgroundActivitySettings,
   type DesktopUpdateChannel,
+  type RuntimeMode,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProviderInstanceConfig,
@@ -39,11 +40,13 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
+  type ChangedFilesExpansion,
   DEFAULT_UNIFIED_SETTINGS,
   type EnvironmentIdentificationMode,
   MAX_GLASS_OPACITY,
   MIN_GLASS_OPACITY,
 } from "@t3tools/contracts/settings";
+
 import {
   getBackgroundActivityBaseProfile,
   getBackgroundActivityPresetSettings,
@@ -69,6 +72,7 @@ import {
 } from "../../components/desktopUpdate.logic";
 import { ProviderModelPicker } from "../chat/ProviderModelPicker";
 import { TraitsPicker } from "../chat/TraitsPicker";
+import { envoyerNotificationDEssai } from "../chat/useNotificationsDeBureau";
 import {
   resolveEnvironmentIdentificationPillLabel,
   useEnvironmentStageLabel,
@@ -130,6 +134,7 @@ import {
   type ProviderUpdateCandidate,
 } from "../ProviderUpdateLaunchNotification.logic";
 import { BandeAttention } from "./ProviderAttentionBand";
+import { BandeDeRotation } from "./BandeDeRotation";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { DRIVER_OPTIONS, getDriverOption } from "./providerDriverMeta";
 import {
@@ -153,6 +158,28 @@ import {
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useAtomCommand } from "../../state/use-atom-command";
+
+/**
+ * Le nom COURT de chaque mode, pour le bouton fermé.
+ *
+ * Deux écritures pour un même réglage, et c'est délibéré : le déclencheur doit
+ * tenir sur une ligne, le menu doit dire la conséquence. Un `Record` complet
+ * plutôt qu'un `switch` — si un mode est ajouté au contrat, le compilateur
+ * exige son libellé ici au lieu de laisser un bouton vide.
+ */
+/** Le nom COURT de chaque choix, pour le bouton fermé — même règle que les modes. */
+const CHANGED_FILES_EXPANSION_LABELS: Record<ChangedFilesExpansion, string> = {
+  auto: "Auto",
+  always: "Always open",
+  never: "Always collapsed",
+};
+
+const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
+  "approval-required": "Reads only",
+  "auto-accept-edits": "Edits this project",
+  auto: "Edits — self-approves",
+  "full-access": "Full access",
+};
 
 const THEME_OPTIONS = [
   {
@@ -1337,6 +1364,53 @@ export function GeneralSettingsPanel() {
           }
         />
 
+        {/* L'heuristique d'origine (dernier tour, ≤ 5 fichiers, ≤ 200 lignes)
+            reste sous « auto » : le défaut ne change rien pour personne. Les
+            deux autres existent parce qu'une heuristique, aussi bien réglée
+            soit-elle, a forcément tort pour quelqu'un — et jusqu'ici ce
+            quelqu'un n'avait aucun recours. */}
+        <SettingsRow
+          {...searchableSetting("changed-files-expansion")}
+          description="Whether the “files changed” block opens on its own. Auto opens it for a small diff on the latest turn."
+          resetAction={
+            settings.changedFilesExpansion !== DEFAULT_UNIFIED_SETTINGS.changedFilesExpansion ? (
+              <SettingResetButton
+                label="changed files expansion"
+                onClick={() =>
+                  updateSettings({
+                    changedFilesExpansion: DEFAULT_UNIFIED_SETTINGS.changedFilesExpansion,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.changedFilesExpansion}
+              onValueChange={(value) =>
+                updateSettings({ changedFilesExpansion: value as ChangedFilesExpansion })
+              }
+            >
+              <SelectTrigger className="w-full sm:w-52" aria-label="Changed files expansion">
+                <SelectValue>
+                  {CHANGED_FILES_EXPANSION_LABELS[settings.changedFilesExpansion]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="auto">
+                  Auto — opens for a small diff
+                </SelectItem>
+                <SelectItem hideIndicator value="always">
+                  Always open
+                </SelectItem>
+                <SelectItem hideIndicator value="never">
+                  Always collapsed
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+
         <SettingsRow
           {...searchableSetting("hide-whitespace-changes")}
           description="Set whether the diff panel ignores whitespace-only edits by default."
@@ -1752,6 +1826,270 @@ export function GeneralSettingsPanel() {
                 }}
               />
             </div>
+          }
+        />
+      </SettingsSection>
+
+      {/* Notifications SYSTÈME — la réponse au 01/08 : un agent qui attend une
+          permission, fenêtre en arrière-plan, ne doit plus jamais attendre en
+          silence. La règle (quel évènement, focus → silence) vit et se teste
+          dans useNotificationsDeBureau.ts ; ces trois interrupteurs ne font que
+          la paramétrer. */}
+      {/* LE RÉGLAGE LE PLUS LOURD DE CONSÉQUENCES DE L'APPLICATION, et il
+          n'avait aucune page jusqu'au 03/08 : chaque fil neuf démarrait en
+          « full-access » sans que personne puisse changer ce départ.
+
+          Les libellés disent ce que l'agent PEUT FAIRE, en phrases — volé à
+          Codex, dont les modes s'écrivent « Can edit files, but only in this
+          workspace » plutôt que `workspace-write`. Chaque phrase est tirée du
+          mapping réel (ClaudeAdapter.ts:3636, CodexSessionRuntime.ts:270), pas
+          d'une intuition sur le nom du mode. */}
+      <SettingsSection title="Execution">
+        <SettingsRow
+          {...searchableSetting("default-runtime-mode")}
+          description="What a NEW thread is allowed to do before you touch anything. Threads already open keep their own mode."
+          resetAction={
+            settings.defaultRuntimeMode !== DEFAULT_UNIFIED_SETTINGS.defaultRuntimeMode ? (
+              <SettingResetButton
+                label="default execution mode"
+                onClick={() =>
+                  updateSettings({
+                    defaultRuntimeMode: DEFAULT_UNIFIED_SETTINGS.defaultRuntimeMode,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.defaultRuntimeMode}
+              onValueChange={(value) =>
+                updateSettings({ defaultRuntimeMode: value as RuntimeMode })
+              }
+            >
+              {/* Le déclencheur reste COURT, le menu explique. Une phrase
+                  entière dans un bouton fermé serait illisible ; c'est au
+                  moment du CHOIX qu'on a besoin de la conséquence. */}
+              <SelectTrigger className="w-full sm:w-52" aria-label="Default execution mode">
+                <SelectValue>{RUNTIME_MODE_LABELS[settings.defaultRuntimeMode]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="approval-required">
+                  Reads only — asks before any change
+                </SelectItem>
+                <SelectItem hideIndicator value="auto-accept-edits">
+                  Edits this project — asks for anything else
+                </SelectItem>
+                <SelectItem hideIndicator value="auto">
+                  Edits this project — approves its own requests
+                </SelectItem>
+                <SelectItem hideIndicator value="full-access">
+                  Full access — edits anything, runs anything
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
+      <SettingsSection title="Notifications">
+        <SettingsRow
+          {...searchableSetting("notify-agent-finished")}
+          description="System notification when an agent finishes a turn while the app is in the background."
+          resetAction={
+            settings.systemNotifyOnCompletion !==
+            DEFAULT_UNIFIED_SETTINGS.systemNotifyOnCompletion ? (
+              <SettingResetButton
+                label="agent finished notifications"
+                onClick={() =>
+                  updateSettings({
+                    systemNotifyOnCompletion: DEFAULT_UNIFIED_SETTINGS.systemNotifyOnCompletion,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemNotifyOnCompletion}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemNotifyOnCompletion: Boolean(checked) })
+              }
+              aria-label="Notify when an agent finishes"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("notify-permission-required")}
+          description="System notification when an agent is blocked waiting for your approval or an answer."
+          resetAction={
+            settings.systemNotifyOnPermission !==
+            DEFAULT_UNIFIED_SETTINGS.systemNotifyOnPermission ? (
+              <SettingResetButton
+                label="permission required notifications"
+                onClick={() =>
+                  updateSettings({
+                    systemNotifyOnPermission: DEFAULT_UNIFIED_SETTINGS.systemNotifyOnPermission,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemNotifyOnPermission}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemNotifyOnPermission: Boolean(checked) })
+              }
+              aria-label="Notify when an agent needs a permission"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("notify-error")}
+          description="System notification when a turn fails while the app is in the background."
+          resetAction={
+            settings.systemNotifyOnFailure !== DEFAULT_UNIFIED_SETTINGS.systemNotifyOnFailure ? (
+              <SettingResetButton
+                label="error notifications"
+                onClick={() =>
+                  updateSettings({
+                    systemNotifyOnFailure: DEFAULT_UNIFIED_SETTINGS.systemNotifyOnFailure,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemNotifyOnFailure}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemNotifyOnFailure: Boolean(checked) })
+              }
+              aria-label="Notify when a turn fails"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("notification-test")}
+          description="Send a sample notification through the same channel as real events, so you can check it reaches you."
+          control={
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => {
+                void envoyerNotificationDEssai().then((envoyee) => {
+                  if (envoyee) return;
+                  // Un bouton muet est le pire des états : il a l'air de
+                  // marcher. Quand rien n'est parti, on dit pourquoi.
+                  toastManager.add({
+                    type: "error",
+                    title: "Notification not sent",
+                    description:
+                      "Notifications are blocked or unavailable on this device. Check the system notification permissions for Raptor, then try again.",
+                  });
+                });
+              }}
+            >
+              Send a test notification
+            </Button>
+          }
+        />
+      </SettingsSection>
+
+      {/* LE SON EST UN AXE À PART, pas une propriété de la notification.
+          Volé à opencode, qui expose `notifications.*` ET `sounds.*` sur les
+          mêmes trois évènements. Le cas que la version d'origine (03/08 matin)
+          rendait impossible : VOIR sans ENTENDRE, quand on travaille à côté
+          d'autres gens.
+
+          Chaque son est grisé quand son genre est éteint — un son sans
+          notification n'a rien à accompagner. Le `disabled` est CONDITIONNEL,
+          donc légitime : c'est un état, pas une condamnation. */}
+      <SettingsSection title="Sounds">
+        <SettingsRow
+          {...searchableSetting("sound-agent-finished")}
+          description="Play a sound with the “agent finished” notification. Turn it off to see it without hearing it."
+          resetAction={
+            settings.systemSoundOnCompletion !==
+            DEFAULT_UNIFIED_SETTINGS.systemSoundOnCompletion ? (
+              <SettingResetButton
+                label="agent finished sound"
+                onClick={() =>
+                  updateSettings({
+                    systemSoundOnCompletion: DEFAULT_UNIFIED_SETTINGS.systemSoundOnCompletion,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemSoundOnCompletion}
+              disabled={!settings.systemNotifyOnCompletion}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemSoundOnCompletion: Boolean(checked) })
+              }
+              aria-label="Play a sound when an agent finishes"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("sound-permission-required")}
+          description="Play a sound with the “permission required” notification — the one that costs you the most when missed."
+          resetAction={
+            settings.systemSoundOnPermission !==
+            DEFAULT_UNIFIED_SETTINGS.systemSoundOnPermission ? (
+              <SettingResetButton
+                label="permission required sound"
+                onClick={() =>
+                  updateSettings({
+                    systemSoundOnPermission: DEFAULT_UNIFIED_SETTINGS.systemSoundOnPermission,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemSoundOnPermission}
+              disabled={!settings.systemNotifyOnPermission}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemSoundOnPermission: Boolean(checked) })
+              }
+              aria-label="Play a sound when an agent is waiting on you"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("sound-error")}
+          description="Play a sound with the “turn failed” notification."
+          resetAction={
+            settings.systemSoundOnFailure !== DEFAULT_UNIFIED_SETTINGS.systemSoundOnFailure ? (
+              <SettingResetButton
+                label="error sound"
+                onClick={() =>
+                  updateSettings({
+                    systemSoundOnFailure: DEFAULT_UNIFIED_SETTINGS.systemSoundOnFailure,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemSoundOnFailure}
+              disabled={!settings.systemNotifyOnFailure}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemSoundOnFailure: Boolean(checked) })
+              }
+              aria-label="Play a sound when a turn fails"
+            />
           }
         />
       </SettingsSection>
@@ -2205,6 +2543,17 @@ export function ProviderSettingsPanel() {
               String(ligne.driver)
             );
           }}
+        />
+
+        {/*
+          La question d'AVANT toutes les autres : ce montage peut-il seulement
+          relayer ? Avec un seul compte, tout l'appareillage de rotation
+          s'affichait et ne servait jamais, sans que rien ne le dise.
+          Après la bande d'attention : ce qui est cassé passe d'abord.
+        */}
+        <BandeDeRotation
+          providers={serverProviders}
+          nomDuPilote={(driver) => getDriverOption(driver as never)?.label}
         />
 
         {rows.map((row, index) => {

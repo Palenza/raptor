@@ -4,10 +4,23 @@ import * as Schema from "effect/Schema";
 import * as SchemaTransformation from "effect/SchemaTransformation";
 import { TrimmedNonEmptyString, TrimmedString } from "./baseSchemas.ts";
 import { DEFAULT_TEXT_GENERATION_MODEL, ProviderOptionSelections } from "./model.ts";
-import { ModelSelection } from "./orchestration.ts";
+import { DEFAULT_RUNTIME_MODE, ModelSelection, RuntimeMode } from "./orchestration.ts";
 import { ProviderInstanceConfig, ProviderInstanceId } from "./providerInstance.ts";
 
 // ── Client Settings (local-only) ───────────────────────────────
+
+/**
+ * QUAND LE BLOC « fichiers modifiés » S'OUVRE TOUT SEUL.
+ *
+ * « auto » garde l'heuristique d'origine — dernier tour, peu de fichiers, peu
+ * de lignes. Les deux autres existent parce qu'une heuristique, aussi bonne
+ * soit-elle, ne convient pas à tout le monde : certains veulent voir le diff
+ * à chaque fois, d'autres jamais. Volé à opencode, qui règle séparément le
+ * dépliage des outils shell et des outils d'édition.
+ */
+export const ChangedFilesExpansion = Schema.Literals(["auto", "always", "never"]);
+export type ChangedFilesExpansion = typeof ChangedFilesExpansion.Type;
+export const DEFAULT_CHANGED_FILES_EXPANSION: ChangedFilesExpansion = "auto";
 
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
 export type TimestampFormat = typeof TimestampFormat.Type;
@@ -72,6 +85,25 @@ export const ClientSettingsSchema = Schema.Struct({
   dismissedProviderUpdateNotificationKeys: Schema.Array(TrimmedNonEmptyString).pipe(
     Schema.withDecodingDefault(Effect.succeed([])),
   ),
+  /**
+   * LE MODE D'EXÉCUTION DES NOUVEAUX FILS — le réglage le plus lourd de
+   * conséquences de toute l'application, et il n'avait aucune page.
+   *
+   * `DEFAULT_RUNTIME_MODE` vaut « full-access » depuis toujours : chaque fil
+   * neuf démarre avec le droit de tout faire, et rien nulle part ne permettait
+   * de changer ce départ. On ne change PAS ce défaut ici — la valeur reste
+   * exactement celle d'aujourd'hui, pour que l'ajout du réglage ne modifie le
+   * comportement de personne. Ce qui change, c'est qu'il devient réglable.
+   *
+   * N'agit que sur les fils CRÉÉS ENSUITE : un fil en cours garde le sien,
+   * qui se change dans son propre sélecteur.
+   */
+  changedFilesExpansion: ChangedFilesExpansion.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CHANGED_FILES_EXPANSION)),
+  ),
+  defaultRuntimeMode: RuntimeMode.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
+  ),
   diffIgnoreWhitespace: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   environmentIdentificationMode: EnvironmentIdentificationMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE)),
@@ -130,6 +162,27 @@ export const ClientSettingsSchema = Schema.Struct({
   // there is no way to tell that apart from "left alone", and a channel-derived
   // default could never reach them. Mirrors `updateChannelConfiguredByUser`.
   sidebarV2ConfiguredByUser: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+  // System notifications (per-device). The taxonomy mirrors the relay push
+  // preferences in relay.ts (`notifyOnApproval`/`notifyOnInput` fold into
+  // "permission": both mean the agent is blocked waiting on the user). All
+  // three default ON — a silent agent waiting for permission has already cost
+  // a full workday, so silence must be an explicit choice.
+  systemNotifyOnCompletion: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  systemNotifyOnPermission: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  systemNotifyOnFailure: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // LE SON EST UNE DIMENSION À PART, pas une propriété de la notification.
+  //
+  // Première version (03/08 matin) : un seul interrupteur par genre, et le son
+  // câblé en dur dedans. C'était un raccourci — il rend impossible le cas le
+  // plus courant chez quelqu'un qui travaille à côté d'autres gens : VOIR sans
+  // ENTENDRE. Volé à opencode, qui expose les deux axes séparément
+  // (`settings.general.notifications.*` ET `settings.general.sounds.*`).
+  //
+  // Le son ne peut jamais sonner seul : sans notification il n'y a rien à
+  // accompagner, donc l'interface grise le son quand son genre est éteint.
+  systemSoundOnCompletion: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  systemSoundOnPermission: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  systemSoundOnFailure: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   timestampFormat: TimestampFormat.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
   ),
@@ -164,11 +217,34 @@ const makeBinaryPathSetting = (fallback: string) =>
 
 export type ProviderSettingsFormControl = "text" | "password" | "textarea" | "switch";
 
+/**
+ * COMMENT UN CHAMP D'ARGUMENTS EST RELU SOUS LA SAISIE.
+ *
+ * `jetons` — les mots partent verbatim au CLI (Codex : `codexAppServerArgs`).
+ * `drapeaux` — seules les options `--x` survivent, dans un enregistrement
+ * (Claude : `parseCliArgs(launchArgs).flags`, `ClaudeAdapter.ts:3613`).
+ *
+ * Deux fournisseurs, le même intitulé « Launch arguments », deux destins.
+ * L'aperçu est déclaré ICI, à côté du champ, parce que c'est le schéma qui
+ * sait lequel des deux s'applique — pas le composant qui le dessine.
+ */
+export type ProviderSettingsFormApercu = "jetons" | "drapeaux";
+
 export interface ProviderSettingsFormAnnotation {
   readonly control?: ProviderSettingsFormControl | undefined;
   readonly placeholder?: string | undefined;
   readonly hidden?: boolean | undefined;
   readonly clearWhenEmpty?: "omit" | "persist" | undefined;
+  /** Relit la saisie sous le champ et montre ce qui sera VRAIMENT lancé. */
+  readonly apercu?: ProviderSettingsFormApercu | undefined;
+  /**
+   * La commande, telle qu'elle est lancée par défaut. Le premier élément est
+   * remplacé par le chemin de binaire configuré s'il y en a un : sinon
+   * l'aperçu montrerait « codex » à quelqu'un qui lance
+   * `/opt/homebrew/bin/codex`, et un aperçu qui ment est pire que pas
+   * d'aperçu du tout.
+   */
+  readonly apercuCommande?: readonly string[] | undefined;
 }
 
 export interface ProviderSettingsFormSchemaAnnotation {
@@ -244,6 +320,12 @@ export const CodexSettings = makeProviderSettingsSchema(
       Schema.annotateKey({
         title: "Launch arguments",
         description: "Additional CLI arguments passed to codex app-server on session start.",
+        providerSettingsForm: {
+          // Verbatim : `codexAppServerArgs` place les jetons tels quels après
+          // `app-server`. Ce que tu écris est ce qui part.
+          apercu: "jetons",
+          apercuCommande: ["codex", "app-server"],
+        },
       }),
     ),
     customModels: Schema.Array(Schema.String).pipe(
@@ -291,6 +373,10 @@ export const ClaudeSettings = makeProviderSettingsSchema(
         providerSettingsForm: {
           placeholder: "e.g. --chrome",
           clearWhenEmpty: "omit",
+          // Pas verbatim : `ClaudeAdapter.ts:3613` ne garde que `.flags`. Un
+          // mot sans « -- » est jeté, un drapeau répété écrase le précédent.
+          apercu: "drapeaux",
+          apercuCommande: ["claude"],
         },
       }),
     ),
@@ -760,6 +846,8 @@ export const ClientSettingsPatch = Schema.Struct({
   autoOpenPlanSidebar: Schema.optionalKey(Schema.Boolean),
   confirmThreadArchive: Schema.optionalKey(Schema.Boolean),
   confirmThreadDelete: Schema.optionalKey(Schema.Boolean),
+  changedFilesExpansion: Schema.optionalKey(ChangedFilesExpansion),
+  defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   diffIgnoreWhitespace: Schema.optionalKey(Schema.Boolean),
   environmentIdentificationMode: Schema.optionalKey(EnvironmentIdentificationMode),
   glassOpacity: Schema.optionalKey(GlassOpacity),
@@ -794,6 +882,12 @@ export const ClientSettingsPatch = Schema.Struct({
   sidebarThreadPreviewCount: Schema.optionalKey(SidebarThreadPreviewCount),
   sidebarV2Enabled: Schema.optionalKey(Schema.Boolean),
   sidebarV2ConfiguredByUser: Schema.optionalKey(Schema.Boolean),
+  systemNotifyOnCompletion: Schema.optionalKey(Schema.Boolean),
+  systemNotifyOnPermission: Schema.optionalKey(Schema.Boolean),
+  systemNotifyOnFailure: Schema.optionalKey(Schema.Boolean),
+  systemSoundOnCompletion: Schema.optionalKey(Schema.Boolean),
+  systemSoundOnPermission: Schema.optionalKey(Schema.Boolean),
+  systemSoundOnFailure: Schema.optionalKey(Schema.Boolean),
   timestampFormat: Schema.optionalKey(TimestampFormat),
   voiceInferenceMode: Schema.optionalKey(VoiceInferenceMode),
   voiceModelId: Schema.optionalKey(TrimmedString),

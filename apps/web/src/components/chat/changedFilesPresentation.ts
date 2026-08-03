@@ -1,3 +1,5 @@
+import { type ChangedFilesExpansion } from "@t3tools/contracts/settings";
+
 import { type TurnDiffFileChange } from "../../types";
 import { summarizeTurnDiffStats } from "../../lib/turnDiffTree";
 
@@ -27,10 +29,27 @@ function changedFileScope(pathValue: string): string {
   return segments.length > 1 ? (segments[0] ?? "root") : "root";
 }
 
+/**
+ * Le bloc « fichiers modifiés » s'ouvre-t-il tout seul ?
+ *
+ * Le troisième argument est le RÉGLAGE, et il court-circuite l'heuristique
+ * dans les deux sens — c'est tout son intérêt. « auto » garde exactement le
+ * comportement d'avant le 03/08 : dernier tour, peu de fichiers, peu de
+ * lignes. Une heuristique bien réglée reste une heuristique : elle a
+ * forcément tort pour quelqu'un, et jusqu'ici ce quelqu'un n'avait aucun
+ * recours.
+ *
+ * Le paramètre porte une valeur par défaut pour que les appelants écrits
+ * avant le réglage gardent leur comportement — mais l'appelant réel, lui,
+ * passe le réglage : un défaut n'est pas une excuse pour ne pas câbler.
+ */
 export function shouldAutoExpandChangedFiles(
   files: ReadonlyArray<TurnDiffFileChange>,
   isLatestTurn: boolean,
+  expansion: ChangedFilesExpansion = "auto",
 ): boolean {
+  if (expansion === "always") return true;
+  if (expansion === "never") return false;
   if (!isLatestTurn || files.length > CHANGED_FILES_AUTO_EXPAND_FILE_LIMIT) {
     return false;
   }

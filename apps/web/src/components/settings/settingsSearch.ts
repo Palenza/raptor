@@ -145,6 +145,87 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "changed-files-expansion",
+    title: "Changed files expansion",
+    to: "/settings/general",
+    keywords: [
+      "diff",
+      "déplier",
+      "replier",
+      "fichiers modifiés",
+      "expand",
+      "collapse",
+      "verbosité",
+    ],
+  },
+  {
+    id: "default-runtime-mode",
+    title: "Default execution mode",
+    to: "/settings/general",
+    // « permission », « sandbox », « danger » : les mots que quelqu'un tape
+    // quand il s'inquiète de ce que l'agent a le droit de faire — jamais
+    // « mode d'exécution », qu'il ne connaît pas encore.
+    keywords: [
+      "permission",
+      "permissions",
+      "accès",
+      "access",
+      "sandbox",
+      "bac à sable",
+      "danger",
+      "sécurité",
+      "security",
+      "approbation",
+      "approval",
+      "full access",
+      "exécution",
+    ],
+  },
+  {
+    id: "notify-agent-finished",
+    title: "Agent finished",
+    to: "/settings/general",
+    keywords: ["notification", "notifications", "terminé", "son", "sound"],
+  },
+  {
+    id: "notify-permission-required",
+    title: "Permission required",
+    to: "/settings/general",
+    keywords: ["notification", "notifications", "approbation", "approval", "saisie"],
+  },
+  {
+    id: "notify-error",
+    title: "Error",
+    to: "/settings/general",
+    keywords: ["notification", "notifications", "erreur", "échec", "failure"],
+  },
+  {
+    id: "notification-test",
+    title: "Test notification",
+    to: "/settings/general",
+    keywords: ["essai", "notifications"],
+  },
+  // Les sons, sur les mêmes genres. Ils portent « silencieux » et « muet » en
+  // mots-clés : quelqu'un qui cherche à faire TAIRE l'app ne tape pas « son ».
+  {
+    id: "sound-agent-finished",
+    title: "Agent finished sound",
+    to: "/settings/general",
+    keywords: ["son", "silencieux", "muet", "mute", "terminé", "notifications"],
+  },
+  {
+    id: "sound-permission-required",
+    title: "Permission required sound",
+    to: "/settings/general",
+    keywords: ["son", "silencieux", "muet", "mute", "approbation", "notifications"],
+  },
+  {
+    id: "sound-error",
+    title: "Error sound",
+    to: "/settings/general",
+    keywords: ["son", "silencieux", "muet", "mute", "erreur", "échec", "notifications"],
+  },
+  {
     id: "diagnostics",
     title: "Diagnostics",
     to: "/settings/general",

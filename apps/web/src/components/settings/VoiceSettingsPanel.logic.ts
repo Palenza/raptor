@@ -192,12 +192,28 @@ export function dictionaryEquals(
  *
  * Rend `null` quand la saisie n'est pas encore un réglage valide.
  */
+/**
+ * LE PLAFOND — un FIL-PIÈGE, pas un plafond d'usage.
+ *
+ * Le champ avait un plancher (`< 1` refusé) et AUCUN plafond : on pouvait
+ * saisir 999 999 minutes, et la valeur était acceptée, persistée, servie. Un
+ * nombre sans borne haute est une mine — elle ne coûte rien le jour où on
+ * l'écrit.
+ *
+ * 1440 = vingt-quatre heures. Le seuil est posé loin au-delà de tout usage
+ * sain : une journée de travail fait environ 480 minutes, et au-delà d'un
+ * jour entier le nombre ne veut plus rien dire — l'application aura redémarré.
+ * Personne de raisonnable ne le touchera jamais ; seul l'absurde le heurte.
+ */
+export const MINUTES_DE_VEILLE_MAX = 1_440;
+
 export function minutesDeVeilleValides(saisie: string): number | null {
   const propre = saisie.trim();
   if (propre.length === 0) return null;
   if (!/^\d+$/.test(propre)) return null;
   const minutes = Number(propre);
   if (!Number.isInteger(minutes) || minutes < 1) return null;
+  if (minutes > MINUTES_DE_VEILLE_MAX) return null;
   return minutes;
 }
 

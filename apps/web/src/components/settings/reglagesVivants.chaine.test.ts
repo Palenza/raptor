@@ -33,7 +33,27 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { racineDuDepot } from "../../racineDuDepot.ts";
 
-const DOSSIER_REGLAGES = "apps/web/src/components/settings";
+/**
+ * LE TERRITOIRE DU GARDE — deux dossiers, pas un.
+ *
+ * Un réglage ne vit pas seulement dans la page Réglages. Le menu de contrôles
+ * du composer porte le mode d'exécution, l'effort, le modèle : ce sont des
+ * réglages au sens plein, et ce sont même ceux qu'on touche le plus souvent
+ * puisqu'ils sont à portée de pouce pendant le travail.
+ *
+ * Les laisser hors du garde, c'était laisser une porte ouverte : la règle
+ * n'aurait pas enseigné la rigueur, elle aurait enseigné où poser le contrôle
+ * cosmétique pour qu'il passe. Mesuré le 03/08 avant d'élargir : 6 contrôles
+ * dans `chat`, tous déjà câblés — donc l'élargissement ne répare rien. Il
+ * ferme la porte.
+ */
+const DOSSIERS_GARDES = [
+  "apps/web/src/components/settings",
+  "apps/web/src/components/chat",
+] as const;
+
+/** Le dossier des PANNEAUX, seul concerné par les règles propres à la page. */
+const DOSSIER_REGLAGES = DOSSIERS_GARDES[0];
 
 /**
  * L'échappatoire, et elle doit rester CHÈRE à écrire.
@@ -44,11 +64,21 @@ const DOSSIER_REGLAGES = "apps/web/src/components/settings";
  */
 const MARQUEUR_ASSUME = "reglage-inerte-assume:";
 
+function fichiersDuDossier(racine: string, dossier: string): string[] {
+  const chemin = NodePath.join(racine, dossier);
+  return NodeFS.readdirSync(chemin)
+    .filter((nom) => nom.endsWith(".tsx") && !nom.includes(".test.") && !nom.includes(".browser."))
+    .map((nom) => NodePath.join(chemin, nom));
+}
+
+/** Les panneaux de la page Réglages — pour les règles qui ne valent que là. */
 function fichiersDeReglages(racine: string): string[] {
-  const dossier = NodePath.join(racine, DOSSIER_REGLAGES);
-  return NodeFS.readdirSync(dossier)
-    .filter((nom) => nom.endsWith(".tsx") && !nom.includes(".test."))
-    .map((nom) => NodePath.join(dossier, nom));
+  return fichiersDuDossier(racine, DOSSIER_REGLAGES);
+}
+
+/** Tout le territoire : partout où un contrôle promet un geste. */
+function fichiersGardes(racine: string): string[] {
+  return DOSSIERS_GARDES.flatMap((dossier) => fichiersDuDossier(racine, dossier));
 }
 
 /**
@@ -173,9 +203,65 @@ function estAssume(lignes: ReadonlyArray<string>, ligne: number): boolean {
   return false;
 }
 
+/**
+ * La valeur d'un attribut JSX, accolades équilibrées.
+ *
+ * Un gestionnaire contient presque toujours des accolades — objet passé au
+ * patch, corps de fonction, littéral de gabarit. Couper au premier `}` rend
+ * donc une valeur tronquée, et une valeur tronquée se juge mal : `onChange={(v)
+ * => patch({ a: v })}` deviendrait `(v) => patch({ a: v` — ni vide ni complet.
+ * On suit la profondeur, comme `balises` suit la sienne.
+ */
+function valeurAttribut(texte: string, nom: string): string | null {
+  const debut = texte.indexOf(`${nom}={`);
+  if (debut === -1) return null;
+
+  let profondeur = 0;
+  for (let i = debut + nom.length + 1; i < texte.length; i += 1) {
+    const c = texte[i];
+    if (c === "{") profondeur += 1;
+    else if (c === "}") {
+      profondeur -= 1;
+      if (profondeur === 0) return texte.slice(debut + nom.length + 2, i);
+    }
+  }
+  return null;
+}
+
+/**
+ * Un gestionnaire qui ne fait RIEN — le trou que ce fichier s'avouait laisser
+ * ouvert depuis le 02/08 : « il vérifie qu'un gestionnaire EXISTE, pas qu'il
+ * écrit quelque chose d'utile. Un `onCheckedChange={() => {}}` passerait. »
+ *
+ * C'est la forme la plus coûteuse du mensonge d'interface, PIRE que l'absence
+ * de gestionnaire : l'interrupteur bascule sous le doigt, l'état visuel
+ * change, et rien n'est écrit. L'utilisateur repart convaincu d'avoir réglé
+ * quelque chose. Un contrôle sans gestionnaire, au moins, ne bouge pas.
+ *
+ * On ne cherche pas à juger si le corps est UTILE — c'est indécidable ici, et
+ * c'est le travail des tests de chaque panneau. On refuse seulement le vide
+ * littéral : corps sans instruction, ou renvoi d'un néant.
+ */
+function estInerte(valeur: string): boolean {
+  const v = valeur.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const compact = v.replace(/\s+/g, "");
+  if (compact.length === 0) return true;
+  // `() => {}`, `(x) => {}`, `async () => {}` — corps vide.
+  if (/^(?:async)?\(?[\w,\s]*\)?=>\{\}$/.test(compact)) return true;
+  // `() => undefined`, `() => null`, `() => void 0`.
+  if (/^(?:async)?\(?[\w,\s]*\)?=>(?:undefined|null|void0)$/.test(compact)) return true;
+  // Les noms consacrés du rien.
+  if (/^(?:noop|noOp|undefined|null)$/.test(compact)) return true;
+  return false;
+}
+
 describe("les réglages agissent, ils ne décorent pas", () => {
   const racine = racineDuDepot();
   const fichiers = fichiersDeReglages(racine);
+  // Le territoire ÉLARGI, pour les règles qui valent partout où un contrôle
+  // promet un geste. Les règles propres à la PAGE Réglages (description
+  // obligatoire, bornes des nombres) gardent `fichiers`.
+  const partout = fichiersGardes(racine);
 
   it("il y a bien des panneaux à inspecter", () => {
     // Sans ce garde, les tests suivants passeraient sur une liste vide — un
@@ -292,7 +378,7 @@ describe("les réglages agissent, ils ne décorent pas", () => {
   it("aucun interrupteur n'est purement décoratif", () => {
     const morts: string[] = [];
 
-    for (const chemin of fichiers) {
+    for (const chemin of partout) {
       const contenu = NodeFS.readFileSync(chemin, "utf8");
       const lignes = contenu.split("\n");
       for (const { ligne, texte } of interrupteurs(contenu)) {
@@ -325,7 +411,7 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     // plus coûteux de l'écran — l'utilisateur croit avoir choisi.
     const mortes: string[] = [];
 
-    for (const chemin of fichiers) {
+    for (const chemin of partout) {
       const contenu = NodeFS.readFileSync(chemin, "utf8");
       const lignes = contenu.split("\n");
       for (const { ligne, texte } of balises(contenu, "Select")) {
@@ -421,6 +507,209 @@ describe("les réglages agissent, ils ne décorent pas", () => {
             `${condamnes.join("\n")}\n\n` +
             `Un « disabled » conditionnel (disabled={x}) est légitime : c'est un état. ` +
             `Un « disabled » nu est une décoration.`,
+    ).toEqual([]);
+  });
+
+  it("aucun champ de saisie n'avale ce qu'on y tape", () => {
+    // Même règle que les interrupteurs et les listes, sur la troisième forme
+    // de contrôle. 22 champs vivaient dans ce dossier le 03/08 sans qu'aucun
+    // garde ne les regarde.
+    const avales: string[] = [];
+    let vus = 0;
+
+    for (const chemin of fichiers) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const { ligne, texte } of balises(contenu, "Input")) {
+        vus += 1;
+        // `onBlur` compte : un champ de nombre qui ne valide qu'à la sortie
+        // est un choix légitime — il évite de rejeter « 1 » pendant qu'on
+        // tape « 12 ».
+        if (/on(Change|Blur|ValueChange|Input)=/.test(texte)) continue;
+        if (estAssume(lignes, ligne)) continue;
+        avales.push(`${chemin.slice(racine.length + 1)}:${ligne}`);
+      }
+    }
+
+    expect(
+      vus,
+      `Le lecteur ne voit plus que ${vus} champ(s) de saisie — il en existait 22 le 03/08.`,
+    ).toBeGreaterThanOrEqual(15);
+
+    expect(
+      avales,
+      avales.length === 0
+        ? ""
+        : `Ces champs acceptent la frappe et n'en font RIEN :\n${avales.join("\n")}`,
+    ).toEqual([]);
+  });
+
+  it("les TROIS autres formes de contrôle agissent aussi", () => {
+    // Le garde couvrait Switch, Select et Input. Restaient Checkbox,
+    // RadioGroup et Textarea — sept contrôles que rien ne regardait. Une
+    // règle qui ne couvre que trois formes sur six apprend surtout à
+    // contourner : il suffit de choisir la quatrième.
+    const AUTRES = {
+      Checkbox: /on(CheckedChange|Change)=/,
+      RadioGroup: /on(ValueChange|Change)=/,
+      Textarea: /on(Change|Blur|Input)=/,
+    } as const;
+
+    const morts: string[] = [];
+    let vus = 0;
+
+    for (const chemin of partout) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const [nom, motif] of Object.entries(AUTRES)) {
+        for (const { ligne, texte } of balises(contenu, nom)) {
+          vus += 1;
+          if (motif.test(texte)) continue;
+          // UNE EXCEPTION QUI N'EN EST PAS UNE : `readOnly` dit déjà que le
+          // champ n'attend rien. Trouvée sur un cas réel — l'URL d'appairage
+          // de `ConnectionsSettings`, qu'on sélectionne pour la copier. Lui
+          // reprocher l'absence de gestionnaire n'aurait aucun sens ; c'est
+          // même le bon patron, comme le `disabled` des boutons plus bas.
+          if (/\sreadOnly(\s|\/>|>|=)/.test(texte)) continue;
+          if (estAssume(lignes, ligne)) continue;
+          morts.push(`${chemin.slice(racine.length + 1)}:${ligne} → <${nom}>`);
+        }
+      }
+    }
+
+    expect(
+      vus,
+      `Le lecteur ne voit plus que ${vus} contrôle(s) — il en existait 7 le 03/08.`,
+    ).toBeGreaterThanOrEqual(5);
+
+    expect(
+      morts,
+      morts.length === 0
+        ? ""
+        : `Ces contrôles n'ont aucun gestionnaire :\n${morts.join("\n")}\n\n` +
+            `Si le champ ne sert qu'à MONTRER, marque-le « readOnly » — le garde le ` +
+            `comprend, et le lecteur aussi.`,
+    ).toEqual([]);
+  });
+
+  it("aucun nombre n'est saisissable SANS BORNES", () => {
+    // LA RÈGLE LA PLUS PROCHE DE LA LOI DU PROJET : « une limite sans mesure
+    // est une mine ». Un champ `type="number"` sans `max` accepte 999 999 —
+    // le navigateur ne bronche pas, et la seule barrière est une validation
+    // invisible qui refuse en silence. C'est le cas trouvé le 03/08 dans
+    // `VoiceSettingsPanel` : plancher présent, plafond nulle part.
+    //
+    // La borne n'est pas là pour brider : c'est un FIL-PIÈGE, posé au-delà de
+    // tout usage sain. Ce qu'elle garantit, c'est qu'un nombre atteignable se
+    // VOIT — le champ affiche ses bornes, la flèche s'arrête, et personne ne
+    // découvre la limite en se faisant refuser sans explication.
+    const sansBornes: string[] = [];
+    let numeriques = 0;
+
+    for (const chemin of fichiers) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const { ligne, texte } of balises(contenu, "Input")) {
+        if (!/type="number"/.test(texte)) continue;
+        numeriques += 1;
+        const manque = [
+          ...(/\bmin=/.test(texte) ? [] : ["min"]),
+          ...(/\bmax=/.test(texte) ? [] : ["max"]),
+        ];
+        if (manque.length === 0) continue;
+        if (estAssume(lignes, ligne)) continue;
+        sansBornes.push(
+          `${chemin.slice(racine.length + 1)}:${ligne} → il manque ${manque.join(" et ")}`,
+        );
+      }
+    }
+
+    expect(
+      numeriques,
+      `Le lecteur ne voit plus aucun champ numérique — il en existait 3 le 03/08. ` +
+        `Un zéro ici rendrait ce test vert sans avoir rien jugé.`,
+    ).toBeGreaterThanOrEqual(2);
+
+    expect(
+      sansBornes,
+      sansBornes.length === 0
+        ? ""
+        : `Ces nombres se saisissent sans bornes visibles :\n${sansBornes.join("\n")}\n\n` +
+            `Pose les deux, larges — un fil-piège, pas un carcan. Sans elles, la ` +
+            `seule limite est une validation qui refuse en silence, et l'utilisateur ` +
+            `ne sait ni pourquoi ni où elle est.`,
+    ).toEqual([]);
+  });
+
+  it("le lecteur d'attributs sait vraiment lire un gestionnaire", () => {
+    // Même précaution que partout ailleurs ici : un extracteur cassé rendrait
+    // `null` sur tout, `estInerte` ne serait jamais appelé, et le test suivant
+    // passerait au vert en n'ayant rien lu. On éprouve donc l'outil AVANT de
+    // s'en servir — sur les deux formes qui l'auraient cassé naïvement.
+    expect(
+      valeurAttribut(`<Switch onCheckedChange={(v) => patch({ a: v })} />`, "onCheckedChange"),
+    ).toBe("(v) => patch({ a: v })");
+    expect(valeurAttribut(`<Switch checked={x} />`, "onCheckedChange")).toBe(null);
+
+    // Et le juge lui-même, sur les formes du vide et sur une vraie.
+    expect(estInerte("() => {}")).toBe(true);
+    expect(estInerte("(v) => {}")).toBe(true);
+    expect(estInerte("() => {/* plus tard */}")).toBe(true);
+    expect(estInerte("() => undefined")).toBe(true);
+    expect(estInerte("noop")).toBe(true);
+    expect(estInerte("(v) => patch({ a: v })")).toBe(false);
+    expect(estInerte("setEnabled")).toBe(false);
+  });
+
+  it("aucun gestionnaire ne fait SEMBLANT d'agir", () => {
+    // LE TROU QUE CE FICHIER S'AVOUAIT LAISSER OUVERT, refermé.
+    //
+    // Mesuré avant d'écrire cette règle : zéro gestionnaire vide dans le
+    // dossier. Ce n'est donc pas une réparation, c'est un FIL-PIÈGE — posé
+    // au-delà de là où passe tout ce qui est sain, pour que seul le cassé le
+    // touche. Le sain ne sentira jamais qu'il existe.
+    //
+    // Pourquoi il vaut d'être posé : un `onCheckedChange={() => {}}` est PIRE
+    // qu'un interrupteur sans gestionnaire. Celui-là ne bouge pas ; celui-ci
+    // bascule, change d'état à l'écran, et n'écrit rien. C'est exactement la
+    // classe « vert-menteur », transposée à l'interface.
+    const menteurs: string[] = [];
+    let lus = 0;
+
+    for (const chemin of partout) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const nom of ["Switch", "Select"] as const) {
+        const attribut = nom === "Switch" ? "onCheckedChange" : "onValueChange";
+        for (const { ligne, texte } of balises(contenu, nom)) {
+          const valeur = valeurAttribut(texte, attribut);
+          if (valeur === null) continue; // absence : déjà jugée plus haut.
+          lus += 1;
+          if (!estInerte(valeur)) continue;
+          if (estAssume(lignes, ligne)) continue;
+          menteurs.push(
+            `${chemin.slice(racine.length + 1)}:${ligne} → ${attribut}={${valeur.replace(/\s+/g, " ").slice(0, 60)}}`,
+          );
+        }
+      }
+    }
+
+    expect(
+      lus,
+      `Le lecteur n'a extrait que ${lus} gestionnaire(s) — il en existait 38 le 03/08. ` +
+        `S'il en reste si peu, c'est l'EXTRACTEUR qui est cassé, pas le code : ` +
+        `ce test passerait au vert sans avoir rien jugé.`,
+    ).toBeGreaterThanOrEqual(25);
+
+    expect(
+      menteurs,
+      menteurs.length === 0
+        ? ""
+        : `Ces contrôles BASCULENT sous le doigt et n'écrivent rien :\n${menteurs.join("\n")}\n\n` +
+            `C'est pire qu'un contrôle mort : l'état visuel change, donc l'utilisateur ` +
+            `repart convaincu d'avoir réglé quelque chose. Câble le gestionnaire, ou ` +
+            `dessine l'état autrement (pastille, badge, phrase).\n` +
+            `Si le vide est vraiment voulu, écris « ${MARQUEUR_ASSUME} <raison> » au-dessus.`,
     ).toEqual([]);
   });
 });

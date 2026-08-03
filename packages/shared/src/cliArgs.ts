@@ -7,9 +7,35 @@ export interface ParseCliArgsOptions {
   readonly booleanFlags?: readonly string[];
 }
 
-export function tokenizeCliArgs(args?: string): ReadonlyArray<string> {
+/**
+ * CE QUE LE DÉCOUPAGE A COMPRIS — les jetons ET ce qui cloche.
+ *
+ * `guillemetOuvert` porte le caractère de guillemet resté ouvert à la fin de
+ * la saisie, ou `null` si tout est refermé.
+ *
+ * Pourquoi ça mérite d'exister : mesuré le 03/08, `--effort "high` rend
+ * `["--effort", "high"]`. Le guillemet jamais refermé est AVALÉ EN SILENCE.
+ * L'utilisateur a tapé quelque chose de malformé et reçoit un résultat qui a
+ * l'air juste — et tout ce qu'il tapera ensuite sera absorbé dans le même
+ * jeton, espaces compris. Une erreur silencieuse est pire qu'une erreur : il
+ * n'a aucun moyen de savoir que sa ligne ne veut pas dire ce qu'il croit.
+ */
+export interface ScannedCliArgs {
+  readonly tokens: ReadonlyArray<string>;
+  readonly guillemetOuvert: "'" | '"' | null;
+}
+
+/**
+ * L'UNIQUE lecture de la ligne d'arguments. `tokenizeCliArgs` n'en garde que
+ * les jetons ; l'aperçu en lit aussi l'état.
+ *
+ * Un second analyseur écrit à côté aurait dérivé du premier au premier
+ * correctif — et c'est justement l'aperçu, censé dire la vérité sur ce qui
+ * sera lancé, qui se serait mis à mentir.
+ */
+export function scanCliArgs(args?: string): ScannedCliArgs {
   const input = args?.trim();
-  if (!input) return [];
+  if (!input) return { tokens: [], guillemetOuvert: null };
 
   const tokens: string[] = [];
   let current = "";
@@ -61,7 +87,11 @@ export function tokenizeCliArgs(args?: string): ReadonlyArray<string> {
   }
 
   if (current || quoted) tokens.push(current);
-  return tokens;
+  return { tokens, guillemetOuvert: quote ?? null };
+}
+
+export function tokenizeCliArgs(args?: string): ReadonlyArray<string> {
+  return scanCliArgs(args).tokens;
 }
 
 /**

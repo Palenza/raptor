@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  MINUTES_DE_VEILLE_MAX,
   minutesDeVeilleValides,
   modelSearchMatches,
   parseDictionaryImport,
@@ -170,6 +171,27 @@ describe("les minutes avant l'arrêt du moteur vocal", () => {
 
   it("tolère les espaces autour, comme un copier-coller en produit", () => {
     expect(minutesDeVeilleValides("  7  ")).toBe(7);
+  });
+
+  it("REFUSE au-delà d'une journée — un nombre sans plafond est une mine", () => {
+    // Le champ avait un plancher et AUCUN plafond : « 999999 » passait, était
+    // persisté, et servi. La borne n'est pas là pour brider — 1440 minutes
+    // font vingt-quatre heures, très au-delà de tout usage sain — mais pour
+    // que l'absurde s'arrête quelque part.
+    expect(minutesDeVeilleValides(String(MINUTES_DE_VEILLE_MAX))).toBe(MINUTES_DE_VEILLE_MAX);
+    expect(minutesDeVeilleValides(String(MINUTES_DE_VEILLE_MAX + 1))).toBeNull();
+    expect(minutesDeVeilleValides("999999")).toBeNull();
+  });
+
+  it("laisse passer tout ce qui est SAIN — le fil-piège ne doit jamais se sentir", () => {
+    // Une borne qui mordrait un usage normal serait une régression déguisée en
+    // sécurité. Une journée de travail fait environ 480 minutes : elle doit
+    // passer sans discuter.
+    for (const minutes of [1, 5, 30, 60, 480, 720]) {
+      expect(minutesDeVeilleValides(String(minutes)), `${minutes} min est un usage sain`).toBe(
+        minutes,
+      );
+    }
   });
 
   it("refuse ce que le schéma refuserait — et le refuse ICI", () => {

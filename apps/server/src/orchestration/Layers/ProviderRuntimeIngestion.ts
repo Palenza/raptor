@@ -1158,6 +1158,10 @@ const make = Effect.gen(function* () {
       const activity = reasoningActivity({
         turnId: input.turnId,
         block: input.block,
+        // L'instant vient de l'ÉVÉNEMENT, pas d'une horloge murale : la durée
+        // reste sur la timeline du fournisseur, donc déterministe et
+        // rejouable. Et rien à faire cascader — l'événement l'a déjà.
+        maintenant: input.event.createdAt,
       });
       yield* orchestrationEngine.dispatch({
         type: "thread.activity.append",

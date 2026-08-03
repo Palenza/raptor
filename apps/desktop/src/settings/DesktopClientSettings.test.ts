@@ -32,6 +32,21 @@ const clientSettings: ClientSettings = {
   sidebarThreadPreviewCount: 6,
   sidebarV2Enabled: false,
   sidebarV2ConfiguredByUser: false,
+  // Différent du défaut (« auto »), même raison que ci-dessous.
+  changedFilesExpansion: "never",
+  // DÉLIBÉRÉMENT différent du défaut (« full-access ») : un luminaire qui
+  // reprend la valeur par défaut ne prouve pas que le champ voyage — il
+  // passerait même si le réglage était ignoré et remplacé par le défaut.
+  defaultRuntimeMode: "approval-required",
+  systemNotifyOnCompletion: true,
+  systemNotifyOnPermission: true,
+  systemNotifyOnFailure: false,
+  // Volontairement DÉSACCORDÉS des trois au-dessus : ce sont deux axes, et un
+  // luminaire figé (les six à `true`) laisserait passer un code qui confond
+  // les deux familles — il rendrait le bon résultat par coïncidence.
+  systemSoundOnCompletion: false,
+  systemSoundOnPermission: true,
+  systemSoundOnFailure: true,
   timestampFormat: "24-hour",
   voiceInferenceMode: "local",
   voiceModelId: "whisper-tiny",
