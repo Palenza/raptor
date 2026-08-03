@@ -42,7 +42,10 @@ import {
   ProviderValidationError,
   type ProviderAdapterError,
 } from "../Errors.ts";
-import type { ProviderAdapterShape } from "../Services/ProviderAdapter.ts";
+import type {
+  ProviderAdapterCapabilities,
+  ProviderAdapterShape,
+} from "../Services/ProviderAdapter.ts";
 import * as ProviderAdapterRegistry from "../Services/ProviderAdapterRegistry.ts";
 import * as ProviderService from "../Services/ProviderService.ts";
 import * as ProviderSessionDirectory from "../Services/ProviderSessionDirectory.ts";
@@ -84,7 +87,10 @@ type LegacyProviderRuntimeEvent = {
   readonly [key: string]: unknown;
 };
 
-function makeFakeCodexAdapter(provider: ProviderDriverKind = CODEX_DRIVER) {
+function makeFakeCodexAdapter(
+  provider: ProviderDriverKind = CODEX_DRIVER,
+  capabilityOverrides: Partial<ProviderAdapterCapabilities> = {},
+) {
   const sessions = new Map<ThreadId, ProviderSession>();
   const runtimeEventPubSub = Effect.runSync(PubSub.unbounded<ProviderRuntimeEvent>());
 
@@ -141,6 +147,7 @@ function makeFakeCodexAdapter(provider: ProviderDriverKind = CODEX_DRIVER) {
       _threadId: ThreadId,
       _requestId: string,
       _decision: ProviderApprovalDecision,
+      _decisionMessage?: string,
     ): Effect.Effect<void, ProviderAdapterError> => Effect.void,
   );
 
@@ -203,6 +210,7 @@ function makeFakeCodexAdapter(provider: ProviderDriverKind = CODEX_DRIVER) {
     provider,
     capabilities: {
       sessionModelSwitch: "in-session",
+      ...capabilityOverrides,
     },
     startSession,
     sendTurn,
@@ -269,7 +277,10 @@ const hasMetricSnapshot = (
 
 function makeProviderServiceLayer() {
   const codex = makeFakeCodexAdapter();
-  const claude = makeFakeCodexAdapter(CLAUDE_AGENT_DRIVER);
+  // The real Claude adapter carries a decision message in its deny result;
+  // the other two do not. The fakes say the same thing, or the fallback would
+  // be measured against a provider that does not exist.
+  const claude = makeFakeCodexAdapter(CLAUDE_AGENT_DRIVER, { decisionMessage: "native" });
   const cursor = makeFakeCodexAdapter(CURSOR_DRIVER);
   const registry = makeAdapterRegistryMock({
     [ProviderDriverKind.make("codex")]: codex.adapter,
@@ -873,7 +884,7 @@ routing.layer("ProviderServiceLive routing", (it) => {
         decision: "accept",
       });
       assert.deepEqual(routing.codex.respondToRequest.mock.calls, [
-        [session.threadId, asRequestId("req-1"), "accept"],
+        [session.threadId, asRequestId("req-1"), "accept", undefined],
       ]);
 
       yield* provider.respondToUserInput({
@@ -924,6 +935,98 @@ routing.layer("ProviderServiceLive routing", (it) => {
         assert.equal(startPayload.threadId, session.threadId);
       }
       assert.equal(routing.codex.sendTurn.mock.calls.length, 1);
+    }),
+  );
+
+  it.effect("hands a decision message to a provider that carries it natively", () =>
+    Effect.gen(function* () {
+      const provider = yield* ProviderService.ProviderService;
+      const threadId = asThreadId("thread-decision-message-native");
+
+      yield* provider.startSession(threadId, {
+        provider: CLAUDE_AGENT_DRIVER,
+        providerInstanceId: claudeAgentInstanceId,
+        threadId,
+        cwd: "/tmp/project",
+        runtimeMode: "approval-required",
+      });
+      routing.claude.startSession.mockClear();
+      routing.claude.respondToRequest.mockClear();
+      routing.claude.sendTurn.mockClear();
+
+      yield* provider.respondToRequest({
+        threadId,
+        requestId: asRequestId("req-native"),
+        decision: "decline",
+        decisionMessage: "read the file instead",
+      });
+
+      assert.deepEqual(routing.claude.respondToRequest.mock.calls, [
+        [threadId, asRequestId("req-native"), "decline", "read the file instead"],
+      ]);
+      // No follow-up turn: the words already travelled with the refusal.
+      assert.equal(routing.claude.sendTurn.mock.calls.length, 0);
+    }),
+  );
+
+  it.effect("steers a decision message the provider cannot carry", () =>
+    Effect.gen(function* () {
+      const provider = yield* ProviderService.ProviderService;
+      const threadId = asThreadId("thread-decision-message-steer");
+
+      yield* provider.startSession(threadId, {
+        provider: CODEX_DRIVER,
+        providerInstanceId: codexInstanceId,
+        threadId,
+        cwd: "/tmp/project",
+        runtimeMode: "approval-required",
+      });
+      routing.codex.startSession.mockClear();
+      routing.codex.respondToRequest.mockClear();
+      routing.codex.sendTurn.mockClear();
+
+      yield* provider.respondToRequest({
+        threadId,
+        requestId: asRequestId("req-steer"),
+        decision: "decline",
+        decisionMessage: "read the file instead",
+      });
+
+      // The refusal stays canned — the adapter never sees words it cannot send.
+      assert.deepEqual(routing.codex.respondToRequest.mock.calls, [
+        [threadId, asRequestId("req-steer"), "decline", undefined],
+      ]);
+      assert.equal(routing.codex.sendTurn.mock.calls.length, 1);
+      assert.equal(routing.codex.sendTurn.mock.calls[0]?.[0]?.input, "read the file instead");
+    }),
+  );
+
+  it.effect("leaves a message-free decision untouched", () =>
+    Effect.gen(function* () {
+      const provider = yield* ProviderService.ProviderService;
+      const threadId = asThreadId("thread-decision-message-absent");
+
+      yield* provider.startSession(threadId, {
+        provider: CODEX_DRIVER,
+        providerInstanceId: codexInstanceId,
+        threadId,
+        cwd: "/tmp/project",
+        runtimeMode: "approval-required",
+      });
+      routing.codex.startSession.mockClear();
+      routing.codex.respondToRequest.mockClear();
+      routing.codex.sendTurn.mockClear();
+
+      yield* provider.respondToRequest({
+        threadId,
+        requestId: asRequestId("req-silent"),
+        decision: "decline",
+      });
+
+      assert.deepEqual(routing.codex.respondToRequest.mock.calls, [
+        [threadId, asRequestId("req-silent"), "decline", undefined],
+      ]);
+      assert.equal(routing.codex.sendTurn.mock.calls.length, 0);
     }),
   );
 

@@ -5250,7 +5250,11 @@ function ChatViewContent(props: ChatViewProps) {
   };
 
   const onRespondToApproval = useCallback(
-    async (requestId: ApprovalRequestId, decision: ProviderApprovalDecision) => {
+    async (
+      requestId: ApprovalRequestId,
+      decision: ProviderApprovalDecision,
+      decisionMessage?: string,
+    ) => {
       if (!activeThreadId) return;
 
       setRespondingRequestIds((existing) =>
@@ -5262,6 +5266,7 @@ function ChatViewContent(props: ChatViewProps) {
           threadId: activeThreadId,
           requestId,
           decision,
+          ...(decisionMessage !== undefined ? { decisionMessage } : {}),
         },
       });
       if (result._tag === "Failure" && !isAtomCommandInterrupted(result)) {

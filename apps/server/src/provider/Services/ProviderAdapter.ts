@@ -25,11 +25,28 @@ import type * as Stream from "effect/Stream";
 
 export type ProviderSessionModelSwitchMode = "in-session" | "unsupported";
 
+/**
+ * How an adapter delivers the words attached to an approval decision.
+ *
+ * `native` means the protocol carries them with the response itself, so the
+ * agent reads the reason in place of the canned refusal. `steer` means it
+ * does not, and `ProviderService` falls back to sending them as a follow-up
+ * message — the same thing a user would type by hand, one step earlier.
+ */
+export type ProviderDecisionMessageMode = "native" | "steer";
+
 export interface ProviderAdapterCapabilities {
   /**
    * Declares whether changing the model on an existing session is supported.
    */
   readonly sessionModelSwitch: ProviderSessionModelSwitchMode;
+
+  /**
+   * Declares how a decision message reaches the agent. Absent means `steer`:
+   * an adapter that forgets to speak up still delivers the message, loudly,
+   * instead of dropping it.
+   */
+  readonly decisionMessage?: ProviderDecisionMessageMode;
 }
 
 export interface ProviderThreadTurnSnapshot {
@@ -70,11 +87,16 @@ export interface ProviderAdapterShape<TError> {
 
   /**
    * Respond to an interactive approval request.
+   *
+   * `decisionMessage` only ever arrives on adapters that declared
+   * `decisionMessage: "native"`; the others never see it, because
+   * `ProviderService` steers it instead of passing it here.
    */
   readonly respondToRequest: (
     threadId: ThreadId,
     requestId: ApprovalRequestId,
     decision: ProviderApprovalDecision,
+    decisionMessage?: string,
   ) => Effect.Effect<void, TError>;
 
   /**

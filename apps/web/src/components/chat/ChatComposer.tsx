@@ -635,6 +635,7 @@ export interface ChatComposerProps {
   onRespondToApproval: (
     requestId: ApprovalRequestId,
     decision: ProviderApprovalDecision,
+    decisionMessage?: string,
   ) => Promise<unknown>;
   onSelectActivePendingUserInputOption: (questionId: string, optionLabel: string) => void;
   onAdvanceActivePendingUserInput: () => void;
@@ -3262,6 +3263,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
               />
               <div className="flex flex-wrap items-center justify-end gap-2 px-3 pb-3 sm:px-4">
                 <ComposerPendingApprovalActions
+                  key={activePendingApproval.requestId}
                   requestId={activePendingApproval.requestId}
                   isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
                   keybindings={keybindings}
@@ -3687,6 +3689,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           {voiceIsActive || isComposerCollapsedMobile ? null : activePendingApproval ? (
             <div className="flex items-center justify-end gap-2 px-2.5 pb-2.5 sm:px-3 sm:pb-3">
               <ComposerPendingApprovalActions
+                key={activePendingApproval.requestId}
                 requestId={activePendingApproval.requestId}
                 isResponding={respondingRequestIds.includes(activePendingApproval.requestId)}
                 keybindings={keybindings}
