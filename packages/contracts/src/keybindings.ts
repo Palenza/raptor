@@ -47,6 +47,20 @@ export const MODEL_PICKER_KEYBINDING_COMMANDS = [
 ] as const;
 export type ModelPickerKeybindingCommand = (typeof MODEL_PICKER_KEYBINDING_COMMANDS)[number];
 
+/**
+ * Les quatre issues d'une approbation en attente. Chacune est une décision
+ * ENVOYÉE au fournisseur — y compris `approval.cancel`, qui interrompt le tour
+ * plutôt que de refermer le panneau en silence. Il n'existe pas de commande
+ * « ignorer » : une approbation ne se quitte pas sans répondre.
+ */
+export const APPROVAL_KEYBINDING_COMMANDS = [
+  "approval.approveOnce",
+  "approval.approveForSession",
+  "approval.decline",
+  "approval.cancel",
+] as const;
+export type ApprovalKeybindingCommand = (typeof APPROVAL_KEYBINDING_COMMANDS)[number];
+
 const STATIC_KEYBINDING_COMMANDS = [
   "sidebar.toggle",
   "terminal.toggle",
@@ -70,6 +84,7 @@ const STATIC_KEYBINDING_COMMANDS = [
   "chat.newLocal",
   "voice.toggleRecording",
   "editor.openFavorite",
+  ...APPROVAL_KEYBINDING_COMMANDS,
   ...MODEL_PICKER_KEYBINDING_COMMANDS,
   ...THREAD_KEYBINDING_COMMANDS,
 ] as const;
