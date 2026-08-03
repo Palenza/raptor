@@ -143,6 +143,23 @@ export type ProviderUserInputAnswers = typeof ProviderUserInputAnswers.Type;
 export const PROVIDER_SEND_TURN_MAX_INPUT_CHARS = 120_000;
 export const PROVIDER_SEND_TURN_MAX_ATTACHMENTS = 15;
 export const PROVIDER_SEND_TURN_MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+/**
+ * The words that travel with an approval decision — a refusal that speaks.
+ *
+ * Declining used to be mute: the agent was told "User declined tool
+ * execution." and nothing else, so saying "no, do X instead" meant waiting
+ * for the refusal to land and then steering. This carries the reason with
+ * the decision itself.
+ *
+ * The bound is the send-turn bound on purpose. Providers without native
+ * support deliver this message as a steer, so a tighter limit here would be
+ * a second, unmeasured ceiling on the same text.
+ */
+export const ProviderApprovalDecisionMessage = TrimmedNonEmptyString.check(
+  Schema.isMaxLength(PROVIDER_SEND_TURN_MAX_INPUT_CHARS),
+);
+export type ProviderApprovalDecisionMessage = typeof ProviderApprovalDecisionMessage.Type;
 const PROVIDER_SEND_TURN_MAX_IMAGE_DATA_URL_CHARS = 14_000_000;
 const CHAT_ATTACHMENT_ID_MAX_CHARS = 128;
 // Correlation id is command id by design in this model.
@@ -751,6 +768,7 @@ const ThreadApprovalRespondCommand = Schema.Struct({
   threadId: ThreadId,
   requestId: ApprovalRequestId,
   decision: ProviderApprovalDecision,
+  decisionMessage: Schema.optional(ProviderApprovalDecisionMessage),
   createdAt: IsoDateTime,
 });
 
@@ -1103,6 +1121,7 @@ export const ThreadApprovalResponseRequestedPayload = Schema.Struct({
   threadId: ThreadId,
   requestId: ApprovalRequestId,
   decision: ProviderApprovalDecision,
+  decisionMessage: Schema.optional(ProviderApprovalDecisionMessage),
   createdAt: IsoDateTime,
 });
 

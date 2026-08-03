@@ -14,6 +14,7 @@ import {
   PROVIDER_SEND_TURN_MAX_ATTACHMENTS,
   PROVIDER_SEND_TURN_MAX_INPUT_CHARS,
   ProviderApprovalDecision,
+  ProviderApprovalDecisionMessage,
   ProviderApprovalPolicy,
   ProviderInteractionMode,
   ProviderRequestKind,
@@ -99,6 +100,7 @@ export const ProviderRespondToRequestInput = Schema.Struct({
   threadId: ThreadId,
   requestId: ApprovalRequestId,
   decision: ProviderApprovalDecision,
+  decisionMessage: Schema.optional(ProviderApprovalDecisionMessage),
 });
 export type ProviderRespondToRequestInput = typeof ProviderRespondToRequestInput.Type;
 

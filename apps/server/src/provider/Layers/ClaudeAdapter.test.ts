@@ -3027,6 +3027,90 @@ describe("ClaudeAdapterLive", () => {
     );
   });
 
+  const declineMessageCases = [
+    {
+      title: "a decline without words keeps the canned refusal",
+      decisionMessage: undefined,
+      expected: "User declined tool execution.",
+    },
+    {
+      title: "a decline with words sends them in place of the canned refusal",
+      decisionMessage: "don't run tests, read vitest.config.ts first",
+      expected: "don't run tests, read vitest.config.ts first",
+    },
+  ] as const;
+
+  for (const declineCase of declineMessageCases) {
+    it.effect(declineCase.title, () => {
+      const harness = makeHarness();
+      return Effect.gen(function* () {
+        const adapter = yield* ClaudeAdapter;
+
+        const session = yield* adapter.startSession({
+          threadId: THREAD_ID,
+          provider: ProviderDriverKind.make("claudeAgent"),
+          runtimeMode: "approval-required",
+        });
+        yield* Stream.take(adapter.streamEvents, 3).pipe(Stream.runDrain);
+
+        yield* adapter.sendTurn({
+          threadId: session.threadId,
+          input: "decline this",
+          attachments: [],
+        });
+        yield* Stream.take(adapter.streamEvents, 1).pipe(Stream.runDrain);
+
+        const canUseTool = harness.getLastCreateQueryInput()?.options.canUseTool;
+        assert.equal(typeof canUseTool, "function");
+        if (!canUseTool) {
+          return;
+        }
+
+        const permissionPromise = canUseTool(
+          "Bash",
+          { command: "pnpm test" },
+          {
+            signal: new AbortController().signal,
+            toolUseID: "tool-decline-1",
+          },
+        );
+
+        const requested = yield* Stream.runHead(adapter.streamEvents);
+        assert.equal(requested._tag, "Some");
+        if (requested._tag !== "Some" || requested.value.type !== "request.opened") {
+          return;
+        }
+        const runtimeRequestId = requested.value.requestId;
+        if (runtimeRequestId === undefined) {
+          return;
+        }
+
+        yield* adapter.respondToRequest(
+          session.threadId,
+          ApprovalRequestId.make(runtimeRequestId),
+          "decline",
+          declineCase.decisionMessage,
+        );
+
+        const resolved = yield* Stream.runHead(adapter.streamEvents);
+        assert.equal(resolved._tag, "Some");
+        if (resolved._tag !== "Some" || resolved.value.type !== "request.resolved") {
+          return;
+        }
+        assert.equal(resolved.value.payload.decision, "decline");
+
+        const permissionResult = (yield* Effect.promise(
+          () => permissionPromise,
+        )) as PermissionResult & { message?: string };
+        assert.equal(permissionResult.behavior, "deny");
+        assert.equal(permissionResult.message, declineCase.expected);
+      }).pipe(
+        Effect.provideService(Random.Random, makeDeterministicRandomService()),
+        Effect.provide(harness.layer),
+      );
+    });
+  }
+
   it.effect("classifies Agent tools and read-only Claude tools correctly for approvals", () => {
     const harness = makeHarness();
     return Effect.gen(function* () {

@@ -792,11 +792,42 @@ const makeProviderService = Effect.fn("makeProviderService")(function* (
           "provider.thread_id": input.threadId,
           "provider.request_id": input.requestId,
         });
-        yield* routed.adapter.respondToRequest(routed.threadId, input.requestId, input.decision);
+        // A refusal that speaks reaches the agent one of two ways. Where the
+        // protocol carries the words with the answer, they replace the canned
+        // refusal. Everywhere else they become the follow-up message the user
+        // would otherwise have typed — which is a different, weaker thing, so
+        // the log says so out loud instead of pretending the two are equal.
+        const carriesNatively =
+          input.decisionMessage !== undefined &&
+          routed.adapter.capabilities.decisionMessage === "native" &&
+          (input.decision === "decline" || input.decision === "cancel");
+
+        yield* routed.adapter.respondToRequest(
+          routed.threadId,
+          input.requestId,
+          input.decision,
+          carriesNatively ? input.decisionMessage : undefined,
+        );
         yield* analytics.record("provider.request.responded", {
           provider: routed.adapter.provider,
           decision: input.decision,
         });
+
+        if (input.decisionMessage !== undefined && !carriesNatively) {
+          yield* Effect.logWarning(
+            "Provider cannot attach a decision message to its approval response; steering it as a follow-up message instead.",
+            {
+              provider: routed.adapter.provider,
+              threadId: input.threadId,
+              requestId: input.requestId,
+              decision: input.decision,
+            },
+          );
+          yield* sendTurn({
+            threadId: input.threadId,
+            input: input.decisionMessage,
+          });
+        }
       }).pipe(
         withMetrics({
           counter: providerTurnsTotal,

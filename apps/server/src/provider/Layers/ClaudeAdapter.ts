@@ -160,11 +160,22 @@ interface AssistantTextBlockState {
   completionEmitted: boolean;
 }
 
+/**
+ * A decision, and the words the user chose to send with it.
+ *
+ * Both travel through the same `Deferred` so the message can never arrive
+ * without its decision, or after the deny has already been answered.
+ */
+interface ApprovalResolution {
+  readonly decision: ProviderApprovalDecision;
+  readonly decisionMessage?: string;
+}
+
 interface PendingApproval {
   readonly requestType: CanonicalRequestType;
   readonly detail?: string;
   readonly suggestions?: ReadonlyArray<PermissionUpdate>;
-  readonly decision: Deferred.Deferred<ProviderApprovalDecision>;
+  readonly decision: Deferred.Deferred<ApprovalResolution>;
 }
 
 interface PendingUserInput {
@@ -3159,7 +3170,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     context.stopped = true;
 
     for (const [requestId, pending] of context.pendingApprovals) {
-      yield* Deferred.succeed(pending.decision, "cancel");
+      yield* Deferred.succeed(pending.decision, { decision: "cancel" });
       const stamp = yield* makeEventStamp();
       yield* offerRuntimeEvent({
         type: "request.resolved",
@@ -3504,7 +3515,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
         const requestId = ApprovalRequestId.make(yield* randomUUIDv4);
         const requestType = classifyRequestType(toolName);
         const detail = summarizeToolRequest(toolName, toolInput);
-        const decisionDeferred = yield* Deferred.make<ProviderApprovalDecision>();
+        const decisionDeferred = yield* Deferred.make<ApprovalResolution>();
         const pendingApproval: PendingApproval = {
           requestType,
           detail,
@@ -3550,14 +3561,14 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
             return;
           }
           pendingApprovals.delete(requestId);
-          runFork(Deferred.succeed(decisionDeferred, "cancel"));
+          runFork(Deferred.succeed(decisionDeferred, { decision: "cancel" }));
         };
 
         callbackOptions.signal.addEventListener("abort", onAbort, {
           once: true,
         });
 
-        const decision = yield* Deferred.await(decisionDeferred);
+        const { decision, decisionMessage } = yield* Deferred.await(decisionDeferred);
         pendingApprovals.delete(requestId);
 
         const resolvedStamp = yield* makeEventStamp();
@@ -3597,12 +3608,15 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
           } satisfies PermissionResult;
         }
 
+        // The user's own words replace the canned refusal — that is the whole
+        // point of typing them. Without one, nothing changes.
         return {
           behavior: "deny",
           message:
-            decision === "cancel"
+            decisionMessage ??
+            (decision === "cancel"
               ? "User cancelled tool execution."
-              : "User declined tool execution.",
+              : "User declined tool execution."),
         } satisfies PermissionResult;
       });
 
@@ -4119,7 +4133,7 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
   );
 
   const respondToRequest: ClaudeAdapterShape["respondToRequest"] = Effect.fn("respondToRequest")(
-    function* (threadId, requestId, decision) {
+    function* (threadId, requestId, decision, decisionMessage) {
       const context = yield* requireSession(threadId);
       const pending = context.pendingApprovals.get(requestId);
       if (!pending) {
@@ -4131,7 +4145,10 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
       }
 
       context.pendingApprovals.delete(requestId);
-      yield* Deferred.succeed(pending.decision, decision);
+      yield* Deferred.succeed(pending.decision, {
+        decision,
+        ...(decisionMessage !== undefined ? { decisionMessage } : {}),
+      });
     },
   );
 
@@ -4201,6 +4218,9 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
     provider: PROVIDER,
     capabilities: {
       sessionModelSwitch: "in-session",
+      // The SDK's deny result carries a free-text message straight to the
+      // agent, so a refusal here needs no follow-up turn to explain itself.
+      decisionMessage: "native",
     },
     startSession,
     sendTurn,
