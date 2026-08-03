@@ -42,6 +42,7 @@ import {
   showContextMenu,
 } from "./methods/window.ts";
 import { showSystemNotification } from "./methods/notifications.ts";
+import { setAgentActivity } from "./methods/power.ts";
 import * as PreviewIpc from "./methods/preview.ts";
 import * as TranscriptionIpc from "./methods/transcription.ts";
 import { getWslState, setWslBackendEnabled, setWslDistro, setWslOnly } from "./methods/wsl.ts";
@@ -56,6 +57,7 @@ export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers"
   yield* ipc.handleSync(getLocalEnvironmentBootstraps);
   yield* ipc.handle(getLocalEnvironmentBearerToken);
 
+  yield* ipc.handle(setAgentActivity);
   yield* ipc.handle(getClientSettings);
   yield* ipc.handle(setClientSettings);
   yield* ipc.handle(getConnectionCatalog);

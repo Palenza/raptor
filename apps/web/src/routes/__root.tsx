@@ -12,6 +12,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { APP_BASE_NAME, APP_DISPLAY_NAME, APP_STAGE_LABEL } from "../branding";
 import { resolveServerBackedAppDisplayName } from "../branding.logic";
+import { AntiVeilleAgents } from "../components/AntiVeilleAgents";
 import { AppSidebarLayout } from "../components/AppSidebarLayout";
 import { VeilleFinDeTache } from "../components/VeilleFinDeTache";
 import { CommandPalette } from "../components/CommandPalette";
@@ -124,6 +125,10 @@ function RootRouteView() {
             n'importe où. Montée dans une route, elle mourrait à chaque
             navigation — et raterait précisément ce qu'elle guette. */}
         <VeilleFinDeTache />
+        {/* L'anti-veille vit au même étage et pour la même raison : le
+            compteur de tâches actives doit survivre aux navigations, sinon
+            le blocage se relâcherait à chaque changement de fil. */}
+        <AntiVeilleAgents />
         <Outlet />
       </AppSidebarLayout>
     </CommandPalette>

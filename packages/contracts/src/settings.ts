@@ -127,6 +127,18 @@ export const ClientSettingsSchema = Schema.Struct({
       model: TrimmedNonEmptyString,
     }),
   ).pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+  /**
+   * Anti-veille : tant qu'au moins une tâche d'agent tourne, l'app desktop
+   * empêche la machine de s'endormir (`powerSaveBlocker`). Réglage CLIENT et
+   * non serveur : il gouverne LA machine devant laquelle on est, pas un
+   * environnement — c'est ce qui lui évite le piège du « réglage sans
+   * environnement joint » (cf. `clesDeReglagePerdues`). ON par défaut : le
+   * run de nuit qui meurt parce que le Mac s'endort est exactement la panne
+   * silencieuse qu'on refuse.
+   */
+  preventSleepWhileAgentsRunning: Schema.Boolean.pipe(
+    Schema.withDecodingDefault(Effect.succeed(true)),
+  ),
   providerModelPreferences: Schema.Record(
     ProviderInstanceId,
     Schema.Struct({
@@ -859,6 +871,7 @@ export const ClientSettingsPatch = Schema.Struct({
       }),
     ),
   ),
+  preventSleepWhileAgentsRunning: Schema.optionalKey(Schema.Boolean),
   providerModelPreferences: Schema.optionalKey(
     Schema.Record(
       ProviderInstanceId,

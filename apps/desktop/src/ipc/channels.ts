@@ -27,6 +27,11 @@ export const GET_APP_BRANDING_CHANNEL = "desktop:get-app-branding";
 export const GET_LOCAL_ENVIRONMENT_BOOTSTRAPS_CHANNEL = "desktop:get-local-environment-bootstraps";
 export const GET_LOCAL_ENVIRONMENT_BEARER_TOKEN_CHANNEL =
   "desktop:get-local-environment-bearer-token";
+/**
+ * Anti-veille : le renderer annonce « N tâches d'agent tournent, réglage
+ * ON/OFF » ; le main tient (ou relâche) le `powerSaveBlocker` en face.
+ */
+export const SET_AGENT_ACTIVITY_CHANNEL = "desktop:set-agent-activity";
 export const GET_CLIENT_SETTINGS_CHANNEL = "desktop:get-client-settings";
 export const SET_CLIENT_SETTINGS_CHANNEL = "desktop:set-client-settings";
 export const GET_CONNECTION_CATALOG_CHANNEL = "desktop:get-connection-catalog";

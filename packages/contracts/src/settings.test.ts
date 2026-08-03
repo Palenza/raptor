@@ -33,6 +33,22 @@ describe("ClientSettings word wrap", () => {
   });
 });
 
+describe("ClientSettings anti-veille", () => {
+  it("defaults prevent-sleep-while-agents-running on for legacy configs", () => {
+    // Le blob client persiste ENTIER : tout utilisateur existant a un objet
+    // sans cette clé. Le défaut au décodage est donc ce qui allume la
+    // protection pour eux — pas une migration.
+    expect(decodeClientSettings({}).preventSleepWhileAgentsRunning).toBe(true);
+  });
+
+  it("preserves an explicit opt-out", () => {
+    expect(
+      decodeClientSettings({ preventSleepWhileAgentsRunning: false })
+        .preventSleepWhileAgentsRunning,
+    ).toBe(false);
+  });
+});
+
 describe("Voice settings", () => {
   it("defaults per-device inference settings without changing legacy clients", () => {
     const settings = decodeClientSettings({});
