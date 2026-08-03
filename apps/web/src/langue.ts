@@ -99,6 +99,16 @@ export const DICTIONNAIRE = {
     en: "Fix the words dictation gets wrong",
     fr: "Corriger les mots que la dictée écorche",
   },
+  // L'affordance du masquage — les MÊMES mots partout où une adresse est
+  // floutée. Un utilisateur apprend une fois que « flou = cliquer pour voir » ;
+  // si chaque écran le disait autrement, il faudrait le réapprendre à chaque
+  // fois, et le flou passerait pour une panne d'affichage.
+  "courriel.basculer": {
+    en: "Toggle account email visibility",
+    fr: "Afficher ou masquer l'adresse du compte",
+  },
+  "courriel.reveler": { en: "Click to reveal email", fr: "Cliquer pour révéler l'adresse" },
+  "courriel.masquer": { en: "Click to hide email", fr: "Cliquer pour masquer l'adresse" },
 } as const satisfies Record<string, Record<LangueEffective, string>>;
 
 export type CleDeLangue = keyof typeof DICTIONNAIRE;

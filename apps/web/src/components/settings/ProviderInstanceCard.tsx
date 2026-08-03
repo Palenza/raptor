@@ -585,12 +585,19 @@ export function ProviderInstanceCard({
       {hasAuthenticatedEmail ? (
         <>
           <span>Authenticated as</span>
+          {/* courriel-en-clair-assume: rien n'est en clair ici — `ProviderAuthEmail`
+              confie l'adresse à RedactedSensitiveText (voir sa définition plus
+              haut). Le garde ne peut pas le savoir : il lit du texte, et une
+              délégation ressemble à un affichage. Le marqueur dit ce que le
+              lecteur suivant vérifierait sinon à la main. */}
           <ProviderAuthEmail email={authEmail} />
           {authenticatedDetail ? <span>· {authenticatedDetail}</span> : null}
         </>
       ) : (
         <>
           <span>{summary.headline}</span>
+          {/* courriel-en-clair-assume: même délégation qu'au-dessus — l'adresse
+              passe par ProviderAuthEmail, donc par le masquage. */}
           <ProviderAuthEmail email={authEmail} separator prefix="Email" />
         </>
       )}

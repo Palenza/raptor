@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
+import { RedactedSensitiveText } from "./RedactedSensitiveText";
 import { SettingsPageContainer, SettingsSection } from "./settingsLayout";
 import { lireTableauLocal } from "./tableauLocalSource";
 import {
@@ -44,7 +45,13 @@ function CompteBloc({ compte }: { compte: CompteClaudeVue }) {
         <span className="text-[13px] font-medium tracking-[-0.005em] text-foreground">
           {compte.label}
         </span>
-        <span className="text-xs text-muted-foreground">{compte.email}</span>
+        <RedactedSensitiveText
+          value={compte.email}
+          ariaLabel={t("courriel.basculer")}
+          revealTooltip={t("courriel.reveler")}
+          hideTooltip={t("courriel.masquer")}
+          className="text-xs"
+        />
         {compte.actif ? (
           <span className="rounded-full border border-border px-1.5 text-[10px] leading-4 text-muted-foreground">
             actif

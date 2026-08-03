@@ -4,6 +4,8 @@ import type { ProviderInstanceId, ServerProvider } from "@t3tools/contracts";
 
 import { cn } from "~/lib/utils";
 import { type ContextWindowSnapshot, formatContextWindowTokens } from "~/lib/contextWindow";
+import { t } from "../../langue";
+import { RedactedSensitiveText } from "../settings/RedactedSensitiveText";
 import { usePrimaryEnvironment } from "../../state/environments";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -76,15 +78,26 @@ function CompteDuRondBloc({ compte }: { compte: CompteDuRond }) {
         >
           {compte.label}
         </span>
-        <span
+        {/* L'adresse ne s'affiche QUE sur demande. Ce rond est visible à
+            chaque instant du travail, donc il part dans chaque capture
+            d'écran, chaque partage de fenêtre, chaque démo — c'est la
+            surface où une adresse en clair coûte le plus cher.
+
+            Le `title` natif qui vivait ici était le pire des deux : il
+            rendait l'adresse ENTIÈRE au survol, et il aurait survécu au
+            floutage du texte sans qu'aucun test ne s'en aperçoive. La
+            tooltip du composant le remplace — elle dit le GESTE, jamais
+            la valeur. */}
+        <RedactedSensitiveText
+          value={compte.email}
+          ariaLabel={t("courriel.basculer")}
+          revealTooltip={t("courriel.reveler")}
+          hideTooltip={t("courriel.masquer")}
           className={cn(
-            "min-w-0 flex-1 truncate text-[11px] leading-4",
+            "min-w-0 flex-1 truncate text-left leading-4",
             compte.actif ? "font-medium text-foreground/90" : "text-muted-foreground/60",
           )}
-          title={compte.email}
-        >
-          {compte.email}
-        </span>
+        />
         {compte.actif ? (
           <span className="shrink-0 text-[10px] leading-4 text-muted-foreground/70">actif</span>
         ) : null}

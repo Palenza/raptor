@@ -152,6 +152,17 @@ export function ConnectCliCallbackSurface() {
 
   return (
     <AuthSurfaceShell>
+      {/* courriel-en-clair-assume: ici l'adresse EST la fonction de la phrase.
+          C'est l'écran qui demande « raccorde-t-on bien le bon compte ? » —
+          floutée, la confirmation ne confirme plus rien, et l'utilisateur
+          valide un raccordement à l'aveugle. Trois différences avec les deux
+          fuites qu'on vient de fermer : la page est transitoire (un aller
+          unique après le retour d'autorisation), elle n'est pas du mobilier
+          d'écran qui part dans les captures, et `description` est typé
+          `string` — y glisser un composant demanderait de refaire
+          `ConnectCliAuthMessage`.
+          À rouvrir si le compromis se discute : la décision d'afficher ou non
+          appartient à Enzo, pas au garde. */}
       <ConnectCliAuthMessage
         eyebrow="Step 2 of 2 · Terminal handoff"
         title="Almost connected"
