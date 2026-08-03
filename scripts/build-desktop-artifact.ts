@@ -1886,7 +1886,12 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   const buildConfig: Record<string, unknown> = {
     appId: DESKTOP_APP_ID,
     productName: resolveDesktopProductName(version),
-    artifactName: "T3-Code-${version}-${arch}.${ext}",
+    // Le nom du FICHIER que l'utilisateur télécharge — dernier survivant du
+    // débrandage du 03/08 : il était en dur, hors de portée du remplacement de
+    // « T3 Code » (avec espace) qui a couvert 189 chaînes. Un DMG qui s'appelle
+    // T3-Code pour une app qui s'appelle Raptor, c'est la même incohérence que
+    // le logo et les textes d'avant.
+    artifactName: "Raptor-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     files: [...DESKTOP_FILE_EXCLUSIONS],
     directories: {
