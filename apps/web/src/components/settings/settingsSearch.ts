@@ -168,6 +168,26 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
     keywords: ["essai", "notifications"],
   },
+  // Les sons, sur les mêmes genres. Ils portent « silencieux » et « muet » en
+  // mots-clés : quelqu'un qui cherche à faire TAIRE l'app ne tape pas « son ».
+  {
+    id: "sound-agent-finished",
+    title: "Agent finished sound",
+    to: "/settings/general",
+    keywords: ["son", "sound", "silencieux", "muet", "mute", "terminé", "notifications"],
+  },
+  {
+    id: "sound-permission-required",
+    title: "Permission required sound",
+    to: "/settings/general",
+    keywords: ["son", "sound", "silencieux", "muet", "mute", "approbation", "notifications"],
+  },
+  {
+    id: "sound-error",
+    title: "Error sound",
+    to: "/settings/general",
+    keywords: ["son", "sound", "silencieux", "muet", "mute", "erreur", "échec", "notifications"],
+  },
   {
     id: "diagnostics",
     title: "Diagnostics",

@@ -22,6 +22,7 @@ export const showSystemNotification = DesktopIpc.makeIpcMethod({
       title: input.title,
       body: input.body,
       kind: input.kind,
+      avecSon: input.avecSon,
     });
   }),
 });

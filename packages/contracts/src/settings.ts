@@ -138,6 +138,19 @@ export const ClientSettingsSchema = Schema.Struct({
   systemNotifyOnCompletion: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   systemNotifyOnPermission: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   systemNotifyOnFailure: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  // LE SON EST UNE DIMENSION À PART, pas une propriété de la notification.
+  //
+  // Première version (03/08 matin) : un seul interrupteur par genre, et le son
+  // câblé en dur dedans. C'était un raccourci — il rend impossible le cas le
+  // plus courant chez quelqu'un qui travaille à côté d'autres gens : VOIR sans
+  // ENTENDRE. Volé à opencode, qui expose les deux axes séparément
+  // (`settings.general.notifications.*` ET `settings.general.sounds.*`).
+  //
+  // Le son ne peut jamais sonner seul : sans notification il n'y a rien à
+  // accompagner, donc l'interface grise le son quand son genre est éteint.
+  systemSoundOnCompletion: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  systemSoundOnPermission: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
+  systemSoundOnFailure: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(true))),
   timestampFormat: TimestampFormat.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_TIMESTAMP_FORMAT)),
   ),
@@ -805,6 +818,9 @@ export const ClientSettingsPatch = Schema.Struct({
   systemNotifyOnCompletion: Schema.optionalKey(Schema.Boolean),
   systemNotifyOnPermission: Schema.optionalKey(Schema.Boolean),
   systemNotifyOnFailure: Schema.optionalKey(Schema.Boolean),
+  systemSoundOnCompletion: Schema.optionalKey(Schema.Boolean),
+  systemSoundOnPermission: Schema.optionalKey(Schema.Boolean),
+  systemSoundOnFailure: Schema.optionalKey(Schema.Boolean),
   timestampFormat: Schema.optionalKey(TimestampFormat),
   voiceInferenceMode: Schema.optionalKey(VoiceInferenceMode),
   voiceModelId: Schema.optionalKey(TrimmedString),

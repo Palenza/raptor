@@ -1870,6 +1870,100 @@ export function GeneralSettingsPanel() {
         />
       </SettingsSection>
 
+      {/* LE SON EST UN AXE À PART, pas une propriété de la notification.
+          Volé à opencode, qui expose `notifications.*` ET `sounds.*` sur les
+          mêmes trois évènements. Le cas que la version d'origine (03/08 matin)
+          rendait impossible : VOIR sans ENTENDRE, quand on travaille à côté
+          d'autres gens.
+
+          Chaque son est grisé quand son genre est éteint — un son sans
+          notification n'a rien à accompagner. Le `disabled` est CONDITIONNEL,
+          donc légitime : c'est un état, pas une condamnation. */}
+      <SettingsSection title="Sounds">
+        <SettingsRow
+          {...searchableSetting("sound-agent-finished")}
+          description="Play a sound with the “agent finished” notification. Turn it off to see it without hearing it."
+          resetAction={
+            settings.systemSoundOnCompletion !==
+            DEFAULT_UNIFIED_SETTINGS.systemSoundOnCompletion ? (
+              <SettingResetButton
+                label="agent finished sound"
+                onClick={() =>
+                  updateSettings({
+                    systemSoundOnCompletion: DEFAULT_UNIFIED_SETTINGS.systemSoundOnCompletion,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemSoundOnCompletion}
+              disabled={!settings.systemNotifyOnCompletion}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemSoundOnCompletion: Boolean(checked) })
+              }
+              aria-label="Play a sound when an agent finishes"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("sound-permission-required")}
+          description="Play a sound with the “permission required” notification — the one that costs you the most when missed."
+          resetAction={
+            settings.systemSoundOnPermission !==
+            DEFAULT_UNIFIED_SETTINGS.systemSoundOnPermission ? (
+              <SettingResetButton
+                label="permission required sound"
+                onClick={() =>
+                  updateSettings({
+                    systemSoundOnPermission: DEFAULT_UNIFIED_SETTINGS.systemSoundOnPermission,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemSoundOnPermission}
+              disabled={!settings.systemNotifyOnPermission}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemSoundOnPermission: Boolean(checked) })
+              }
+              aria-label="Play a sound when an agent is waiting on you"
+            />
+          }
+        />
+
+        <SettingsRow
+          {...searchableSetting("sound-error")}
+          description="Play a sound with the “turn failed” notification."
+          resetAction={
+            settings.systemSoundOnFailure !== DEFAULT_UNIFIED_SETTINGS.systemSoundOnFailure ? (
+              <SettingResetButton
+                label="error sound"
+                onClick={() =>
+                  updateSettings({
+                    systemSoundOnFailure: DEFAULT_UNIFIED_SETTINGS.systemSoundOnFailure,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Switch
+              checked={settings.systemSoundOnFailure}
+              disabled={!settings.systemNotifyOnFailure}
+              onCheckedChange={(checked) =>
+                updateSettings({ systemSoundOnFailure: Boolean(checked) })
+              }
+              aria-label="Play a sound when a turn fails"
+            />
+          }
+        />
+      </SettingsSection>
+
       <SettingsSection title="About">
         {isElectron || HOSTED_APP_CHANNEL ? (
           <AboutVersionSection />

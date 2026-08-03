@@ -41,10 +41,36 @@ export type ReglagesDAvis = {
   readonly failure: boolean;
 };
 
+/**
+ * Les trois interrupteurs de SON, sur les mêmes genres.
+ *
+ * Deux axes, pas un : « je veux le voir sans l'entendre » est le cas courant
+ * quand on travaille à côté d'autres gens, et la première version (03/08
+ * matin) le rendait impossible en câblant le son dans la notification.
+ */
+export type ReglagesDeSon = {
+  readonly completion: boolean;
+  readonly permission: boolean;
+  readonly failure: boolean;
+};
+
+
 export type AvisDeBureau = {
   readonly genre: DesktopSystemNotificationKind;
   readonly titre: string;
   readonly corps: string;
+  /**
+   * Le son fait partie de l'AVIS, pas de sa livraison.
+   *
+   * Première version : la livraison relisait les réglages pour décider du
+   * son. Éprouvé le 03/08 en coupant le fil exprès — les 14 tests restaient
+   * VERTS. Rien ne protégeait le câblage, parce que la décision vivait hors
+   * de la seule fonction que les tests regardent.
+   *
+   * En le remontant ici, le débranchement n'est plus possible : il n'y a plus
+   * rien à débrancher. Tout ce qui s'observe sort de `aviserOuSeTaire`.
+   */
+  readonly avecSon: boolean;
 };
 
 /**
@@ -67,6 +93,7 @@ export function aviserOuSeTaire(input: {
   readonly fenetreRegardee: boolean;
   readonly permissionAccordee: boolean;
   readonly reglages: ReglagesDAvis;
+  readonly sons: ReglagesDeSon;
 }): AvisDeBureau | null {
   if (input.fenetreRegardee || !input.permissionAccordee) return null;
   // L'ORDRE EST UN CHOIX, pas un hasard : ce qui BLOQUE l'agent passe devant ce
@@ -79,6 +106,7 @@ export function aviserOuSeTaire(input: {
         genre: "permission",
         titre: "Approbation attendue",
         corps: "Raptor attend ton feu vert pour continuer.",
+        avecSon: input.sons.permission,
       };
     }
     if (input.apres.saisiesEnAttente > input.avant.saisiesEnAttente) {
@@ -86,18 +114,29 @@ export function aviserOuSeTaire(input: {
         genre: "permission",
         titre: "Saisie attendue",
         corps: "Raptor a besoin d'une réponse de ta part.",
+        avecSon: input.sons.permission,
       };
     }
   }
   // APPARITION de l'erreur, pas sa présence : sans ça, une erreur affichée
   // re-sonnerait à chaque re-rendu tant qu'elle reste à l'écran.
   if (input.reglages.failure && input.avant.erreur === null && input.apres.erreur !== null) {
-    return { genre: "failure", titre: "Tour en échec", corps: input.apres.erreur };
+    return {
+      genre: "failure",
+      titre: "Tour en échec",
+      corps: input.apres.erreur,
+      avecSon: input.sons.failure,
+    };
   }
   // RETOMBÉE du tour, pas son arrêt : au repos, `tourEnCours` est faux en
   // permanence — notifier là-dessus sonnerait sans fin.
   if (input.reglages.completion && input.avant.tourEnCours && !input.apres.tourEnCours) {
-    return { genre: "completion", titre: "Réponse prête", corps: "Raptor a fini de travailler." };
+    return {
+      genre: "completion",
+      titre: "Réponse prête",
+      corps: "Raptor a fini de travailler.",
+      avecSon: input.sons.completion,
+    };
   }
   return null;
 }
@@ -127,18 +166,41 @@ const reglagesCourants = (): ReglagesDAvis => {
   };
 };
 
-/** Livre un avis déjà arbitré : natif (son distinct par genre) dans le shell,
- * Notification web sinon. Ne lève jamais — confort, pas chemin critique. */
+const sonsCourants = (): ReglagesDeSon => {
+  const settings = getClientSettings();
+  return {
+    completion: settings.systemSoundOnCompletion,
+    permission: settings.systemSoundOnPermission,
+    failure: settings.systemSoundOnFailure,
+  };
+};
+
+/** Livre un avis déjà arbitré : natif (son distinct par genre, s'il est
+ * demandé) dans le shell, Notification web sinon. Ne lève jamais — confort,
+ * pas chemin critique. */
 function livrerAvisDeBureau(avis: AvisDeBureau): void {
+  // Aucune décision ici : l'avis arrive déjà arbitré, son compris. C'est ce
+  // qui rend le câblage indébranchable — il n'y a plus de fil à couper.
   const montrer = pontSysteme();
   if (montrer !== undefined) {
-    void montrer({ kind: avis.genre, title: avis.titre, body: avis.corps }).catch(() => {
+    void montrer({
+      kind: avis.genre,
+      title: avis.titre,
+      body: avis.corps,
+      avecSon: avis.avecSon,
+    }).catch(() => {
       // Un pont qui échoue ne doit JAMAIS casser la session.
     });
     return;
   }
   try {
-    new Notification(avis.titre, { body: avis.corps, tag: "t3code-attente" });
+    // `silent` est le seul levier de son côté web ; le fichier sonore n'y est
+    // pas réglable, contrairement au natif.
+    new Notification(avis.titre, {
+      body: avis.corps,
+      tag: "t3code-attente",
+      silent: !avis.avecSon,
+    });
   } catch {
     // Une notification qui échoue ne doit JAMAIS casser la session : c'est
     // un confort, pas un chemin critique.
@@ -155,14 +217,23 @@ function livrerAvisDeBureau(avis: AvisDeBureau): void {
  * l'appelant explique alors pourquoi au lieu de laisser un bouton muet.
  */
 export async function envoyerNotificationDEssai(): Promise<boolean> {
+  // L'essai suit le réglage de son de son genre, il ne le contourne pas : un
+  // essai qui sonnerait alors que le son est coupé prouverait un câblage que
+  // l'utilisateur ne vivra jamais.
   const avis: AvisDeBureau = {
     genre: "completion",
     titre: "Notification d'essai",
     corps: "Le canal fonctionne : Raptor te préviendra ici.",
+    avecSon: sonsCourants().completion,
   };
   const montrer = pontSysteme();
   if (montrer !== undefined) {
-    return montrer({ kind: avis.genre, title: avis.titre, body: avis.corps }).catch(() => false);
+    return montrer({
+      kind: avis.genre,
+      title: avis.titre,
+      body: avis.corps,
+      avecSon: avis.avecSon,
+    }).catch(() => false);
   }
   if (typeof Notification === "undefined") return false;
   // Sur le web, la demande de permission vit ICI — sous le clic, jamais en
@@ -192,6 +263,7 @@ export function useNotificationsDeBureau(etat: EtatDAttente): void {
       // client est déjà tenu à jour par useSettings, et un interrupteur
       // basculé doit agir sur l'évènement SUIVANT sans re-câbler l'effet.
       reglages: reglagesCourants(),
+      sons: sonsCourants(),
     });
     precedent.current = etat;
     if (avis === null) return;

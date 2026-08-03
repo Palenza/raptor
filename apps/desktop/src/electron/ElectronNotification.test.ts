@@ -51,6 +51,7 @@ describe("ElectronNotification", () => {
         title: "Réponse prête",
         body: "Raptor a fini de travailler.",
         kind: "completion",
+        avecSon: true,
       });
 
       assert.equal(result, true);
@@ -59,7 +60,45 @@ describe("ElectronNotification", () => {
           {
             title: "Réponse prête",
             body: "Raptor a fini de travailler.",
+            silent: false,
             sound: ElectronNotification.SYSTEM_NOTIFICATION_SOUNDS.completion,
+          },
+        ],
+      ]);
+      assert.equal(notificationShowMock.mock.calls.length, 1);
+    }).pipe(Effect.provide(ElectronNotification.layer)),
+  );
+
+  it.effect("SE TAIT vraiment quand le son est coupé — et prévient quand même", () =>
+    Effect.gen(function* () {
+      // LA CONTRE-ÉPREUVE DE LA SÉPARATION. Sans elle, « on a séparé les sons
+      // des notifications » n'est qu'une phrase : rien ne prouverait que le
+      // drapeau atteint Electron.
+      //
+      // Deux assertions, et la seconde compte autant que la première :
+      //  · `silent: true` — c'est LUI qui coupe le son côté Electron ;
+      //  · AUCUNE clé `sound` — passer un nom de son avec `silent` marcherait
+      //    peut-être aujourd'hui, mais c'est deux ordres contradictoires
+      //    envoyés à l'OS. On n'en envoie qu'un.
+      // Et la notification part quand même : couper le son ne doit jamais
+      // couper l'avis.
+      isSupportedMock.mockReturnValue(true);
+
+      const notification = yield* ElectronNotification.ElectronNotification;
+      const result = yield* notification.show({
+        title: "Approbation attendue",
+        body: "Raptor attend ton feu vert.",
+        kind: "permission",
+        avecSon: false,
+      });
+
+      assert.equal(result, true);
+      assert.deepEqual(notificationConstructorMock.mock.calls, [
+        [
+          {
+            title: "Approbation attendue",
+            body: "Raptor attend ton feu vert.",
+            silent: true,
           },
         ],
       ]);
@@ -76,6 +115,7 @@ describe("ElectronNotification", () => {
         title: "Tour en échec",
         body: "boum",
         kind: "failure",
+        avecSon: true,
       });
 
       assert.equal(result, false);

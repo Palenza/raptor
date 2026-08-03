@@ -986,6 +986,16 @@ export const DesktopSystemNotificationInputSchema = Schema.Struct({
   kind: DesktopSystemNotificationKindSchema,
   title: Schema.String.check(Schema.isTrimmed()).check(Schema.isNonEmpty()),
   body: Schema.String,
+  /**
+   * Le son accompagne-t-il cette notification ? Deux axes indépendants : le
+   * genre choisit LEQUEL, ce drapeau décide s'il y en a un. Le renderer
+   * tranche — lui seul lit les réglages.
+   *
+   * OBLIGATOIRE À DESSEIN. Un défaut aurait laissé un appelant ne pas
+   * décider, et le silence serait revenu par accident sur un chemin oublié.
+   * Ici le compilateur exige le choix à chaque site d'appel.
+   */
+  avecSon: Schema.Boolean,
 });
 export type DesktopSystemNotificationInput = typeof DesktopSystemNotificationInputSchema.Type;
 

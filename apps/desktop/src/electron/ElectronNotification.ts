@@ -35,6 +35,13 @@ export class ElectronNotification extends Context.Service<
       readonly title: string;
       readonly body: string;
       readonly kind: DesktopSystemNotificationKind;
+      /**
+       * Faut-il l'accompagner d'un son ? Décidé par le renderer, qui seul
+       * connaît le réglage. Le genre choisit LEQUEL ; ce drapeau décide s'il
+       * y en a un. Les deux axes sont indépendants : voir sans entendre est
+       * le cas courant de quelqu'un qui travaille à côté d'autres gens.
+       */
+      readonly avecSon: boolean;
     }) => Effect.Effect<boolean>;
   }
 >()("@t3tools/desktop/electron/ElectronNotification") {}
@@ -48,7 +55,12 @@ export const make = ElectronNotification.of({
       new Electron.Notification({
         title: input.title,
         body: input.body,
-        sound: SYSTEM_NOTIFICATION_SOUNDS[input.kind],
+        // `silent: true` est ce qui COUPE le son côté Electron ; passer une
+        // chaîne vide à `sound` ne le coupe pas, macOS jouerait le son par
+        // défaut. On garde donc les deux champs cohérents plutôt que d'en
+        // ruser un seul.
+        silent: !input.avecSon,
+        ...(input.avecSon ? { sound: SYSTEM_NOTIFICATION_SOUNDS[input.kind] } : {}),
       }).show();
       return true;
     }),

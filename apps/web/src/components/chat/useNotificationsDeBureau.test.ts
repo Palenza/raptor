@@ -14,10 +14,15 @@ const rien = {
   erreur: null,
 };
 const toutActive = { completion: true, permission: true, failure: true };
+// DÉSACCORDÉ À DESSEIN des trois au-dessus : six `true` laisseraient passer
+// un code qui confond les deux familles — il rendrait le bon résultat par
+// coïncidence. Ici, tout mélange se voit.
+const sonsMeles = { completion: false, permission: true, failure: false };
 const enArrierePlan = {
   fenetreRegardee: false,
   permissionAccordee: true,
   reglages: toutActive,
+      sons: sonsMeles,
 };
 
 describe("aviserOuSeTaire", () => {
@@ -38,6 +43,7 @@ describe("aviserOuSeTaire", () => {
       fenetreRegardee: true,
       permissionAccordee: true,
       reglages: toutActive,
+      sons: sonsMeles,
     });
     expect(avis).toBeNull();
   });
@@ -56,6 +62,7 @@ describe("aviserOuSeTaire", () => {
       fenetreRegardee: false,
       permissionAccordee: false,
       reglages: toutActive,
+      sons: sonsMeles,
     });
     expect(avis).toBeNull();
   });
@@ -181,5 +188,54 @@ describe("aviserOuSeTaire", () => {
       reglages: { completion: false, permission: false, failure: false },
     });
     expect(avis).toBeNull();
+  });
+
+  /**
+   * LE SON EST UN AXE À PART — et ces trois tests sont la seule chose qui
+   * l'empêche de redevenir décoratif.
+   *
+   * Éprouvé le 03/08 : avant eux, on pouvait remplacer la lecture du réglage
+   * par `true` en dur et les 14 tests restaient VERTS. Un réglage qu'aucun
+   * test ne regarde n'est pas un réglage, c'est une case à cocher.
+   */
+  describe("le son suit SON propre réglage", () => {
+    // `sonsMeles` : completion OFF, permission ON, failure OFF.
+    it("se tait sur un genre dont le son est coupé, sans couper l'avis", () => {
+      const avis = aviserOuSeTaire({
+        avant: { ...rien, tourEnCours: true },
+        apres: rien,
+        ...enArrierePlan,
+      });
+      // L'avis part — c'est l'axe « notification », qui est allumé.
+      expect(avis?.genre).toBe("completion");
+      // Et il est MUET — c'est l'axe « son », qui est éteint. Les deux axes
+      // vivent séparément : c'est exactement le cas « voir sans entendre ».
+      expect(avis?.avecSon).toBe(false);
+    });
+
+    it("sonne sur un genre dont le son est allumé", () => {
+      const avis = aviserOuSeTaire({
+        avant: rien,
+        apres: { ...rien, approbationsEnAttente: 1 },
+        ...enArrierePlan,
+      });
+      expect(avis?.genre).toBe("permission");
+      expect(avis?.avecSon).toBe(true);
+    });
+
+    it("ne confond pas les deux familles : couper un SON n'éteint pas l'AVIS", () => {
+      // Le mode de panne visé : un code qui lirait `reglages` là où il faut
+      // lire `sons` (ou l'inverse). Ici les deux familles se contredisent sur
+      // « failure » — avis allumé, son coupé — donc toute confusion se voit.
+      const avis = aviserOuSeTaire({
+        avant: rien,
+        apres: { ...rien, erreur: "boum" },
+        ...enArrierePlan,
+        reglages: { ...toutActive, failure: true },
+        sons: { ...sonsMeles, failure: false },
+      });
+      expect(avis?.genre).toBe("failure");
+      expect(avis?.avecSon).toBe(false);
+    });
   });
 });

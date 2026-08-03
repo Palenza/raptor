@@ -35,6 +35,12 @@ const clientSettings: ClientSettings = {
   systemNotifyOnCompletion: true,
   systemNotifyOnPermission: true,
   systemNotifyOnFailure: false,
+  // Volontairement DÉSACCORDÉS des trois au-dessus : ce sont deux axes, et un
+  // luminaire figé (les six à `true`) laisserait passer un code qui confond
+  // les deux familles — il rendrait le bon résultat par coïncidence.
+  systemSoundOnCompletion: false,
+  systemSoundOnPermission: true,
+  systemSoundOnFailure: true,
   timestampFormat: "24-hour",
   voiceInferenceMode: "local",
   voiceModelId: "whisper-tiny",

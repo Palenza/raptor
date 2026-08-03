@@ -173,6 +173,58 @@ function estAssume(lignes: ReadonlyArray<string>, ligne: number): boolean {
   return false;
 }
 
+/**
+ * La valeur d'un attribut JSX, accolades équilibrées.
+ *
+ * Un gestionnaire contient presque toujours des accolades — objet passé au
+ * patch, corps de fonction, littéral de gabarit. Couper au premier `}` rend
+ * donc une valeur tronquée, et une valeur tronquée se juge mal : `onChange={(v)
+ * => patch({ a: v })}` deviendrait `(v) => patch({ a: v` — ni vide ni complet.
+ * On suit la profondeur, comme `balises` suit la sienne.
+ */
+function valeurAttribut(texte: string, nom: string): string | null {
+  const debut = texte.indexOf(`${nom}={`);
+  if (debut === -1) return null;
+
+  let profondeur = 0;
+  for (let i = debut + nom.length + 1; i < texte.length; i += 1) {
+    const c = texte[i];
+    if (c === "{") profondeur += 1;
+    else if (c === "}") {
+      profondeur -= 1;
+      if (profondeur === 0) return texte.slice(debut + nom.length + 2, i);
+    }
+  }
+  return null;
+}
+
+/**
+ * Un gestionnaire qui ne fait RIEN — le trou que ce fichier s'avouait laisser
+ * ouvert depuis le 02/08 : « il vérifie qu'un gestionnaire EXISTE, pas qu'il
+ * écrit quelque chose d'utile. Un `onCheckedChange={() => {}}` passerait. »
+ *
+ * C'est la forme la plus coûteuse du mensonge d'interface, PIRE que l'absence
+ * de gestionnaire : l'interrupteur bascule sous le doigt, l'état visuel
+ * change, et rien n'est écrit. L'utilisateur repart convaincu d'avoir réglé
+ * quelque chose. Un contrôle sans gestionnaire, au moins, ne bouge pas.
+ *
+ * On ne cherche pas à juger si le corps est UTILE — c'est indécidable ici, et
+ * c'est le travail des tests de chaque panneau. On refuse seulement le vide
+ * littéral : corps sans instruction, ou renvoi d'un néant.
+ */
+function estInerte(valeur: string): boolean {
+  const v = valeur.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+  const compact = v.replace(/\s+/g, "");
+  if (compact.length === 0) return true;
+  // `() => {}`, `(x) => {}`, `async () => {}` — corps vide.
+  if (/^(?:async)?\(?[\w,\s]*\)?=>\{\}$/.test(compact)) return true;
+  // `() => undefined`, `() => null`, `() => void 0`.
+  if (/^(?:async)?\(?[\w,\s]*\)?=>(?:undefined|null|void0)$/.test(compact)) return true;
+  // Les noms consacrés du rien.
+  if (/^(?:noop|noOp|undefined|null)$/.test(compact)) return true;
+  return false;
+}
+
 describe("les réglages agissent, ils ne décorent pas", () => {
   const racine = racineDuDepot();
   const fichiers = fichiersDeReglages(racine);
@@ -421,6 +473,77 @@ describe("les réglages agissent, ils ne décorent pas", () => {
             `${condamnes.join("\n")}\n\n` +
             `Un « disabled » conditionnel (disabled={x}) est légitime : c'est un état. ` +
             `Un « disabled » nu est une décoration.`,
+    ).toEqual([]);
+  });
+
+  it("le lecteur d'attributs sait vraiment lire un gestionnaire", () => {
+    // Même précaution que partout ailleurs ici : un extracteur cassé rendrait
+    // `null` sur tout, `estInerte` ne serait jamais appelé, et le test suivant
+    // passerait au vert en n'ayant rien lu. On éprouve donc l'outil AVANT de
+    // s'en servir — sur les deux formes qui l'auraient cassé naïvement.
+    expect(valeurAttribut(`<Switch onCheckedChange={(v) => patch({ a: v })} />`, "onCheckedChange"))
+      .toBe("(v) => patch({ a: v })");
+    expect(valeurAttribut(`<Switch checked={x} />`, "onCheckedChange")).toBe(null);
+
+    // Et le juge lui-même, sur les formes du vide et sur une vraie.
+    expect(estInerte("() => {}")).toBe(true);
+    expect(estInerte("(v) => {}")).toBe(true);
+    expect(estInerte("() => {/* plus tard */}")).toBe(true);
+    expect(estInerte("() => undefined")).toBe(true);
+    expect(estInerte("noop")).toBe(true);
+    expect(estInerte("(v) => patch({ a: v })")).toBe(false);
+    expect(estInerte("setEnabled")).toBe(false);
+  });
+
+  it("aucun gestionnaire ne fait SEMBLANT d'agir", () => {
+    // LE TROU QUE CE FICHIER S'AVOUAIT LAISSER OUVERT, refermé.
+    //
+    // Mesuré avant d'écrire cette règle : zéro gestionnaire vide dans le
+    // dossier. Ce n'est donc pas une réparation, c'est un FIL-PIÈGE — posé
+    // au-delà de là où passe tout ce qui est sain, pour que seul le cassé le
+    // touche. Le sain ne sentira jamais qu'il existe.
+    //
+    // Pourquoi il vaut d'être posé : un `onCheckedChange={() => {}}` est PIRE
+    // qu'un interrupteur sans gestionnaire. Celui-là ne bouge pas ; celui-ci
+    // bascule, change d'état à l'écran, et n'écrit rien. C'est exactement la
+    // classe « vert-menteur », transposée à l'interface.
+    const menteurs: string[] = [];
+    let lus = 0;
+
+    for (const chemin of fichiers) {
+      const contenu = NodeFS.readFileSync(chemin, "utf8");
+      const lignes = contenu.split("\n");
+      for (const nom of ["Switch", "Select"] as const) {
+        const attribut = nom === "Switch" ? "onCheckedChange" : "onValueChange";
+        for (const { ligne, texte } of balises(contenu, nom)) {
+          const valeur = valeurAttribut(texte, attribut);
+          if (valeur === null) continue; // absence : déjà jugée plus haut.
+          lus += 1;
+          if (!estInerte(valeur)) continue;
+          if (estAssume(lignes, ligne)) continue;
+          menteurs.push(
+            `${chemin.slice(racine.length + 1)}:${ligne} → ${attribut}={${valeur.replace(/\s+/g, " ").slice(0, 60)}}`,
+          );
+        }
+      }
+    }
+
+    expect(
+      lus,
+      `Le lecteur n'a extrait que ${lus} gestionnaire(s) — il en existait 38 le 03/08. ` +
+        `S'il en reste si peu, c'est l'EXTRACTEUR qui est cassé, pas le code : ` +
+        `ce test passerait au vert sans avoir rien jugé.`,
+    ).toBeGreaterThanOrEqual(25);
+
+    expect(
+      menteurs,
+      menteurs.length === 0
+        ? ""
+        : `Ces contrôles BASCULENT sous le doigt et n'écrivent rien :\n${menteurs.join("\n")}\n\n` +
+            `C'est pire qu'un contrôle mort : l'état visuel change, donc l'utilisateur ` +
+            `repart convaincu d'avoir réglé quelque chose. Câble le gestionnaire, ou ` +
+            `dessine l'état autrement (pastille, badge, phrase).\n` +
+            `Si le vide est vraiment voulu, écris « ${MARQUEUR_ASSUME} <raison> » au-dessus.`,
     ).toEqual([]);
   });
 });
