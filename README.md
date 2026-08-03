@@ -1,3 +1,31 @@
+# Raptor
+
+Raptor est l'agent de bureau qui construit [Palenza](https://palenza.co) — et
+les idées d'après. Il pilote les agents de la machine (Claude Code en tête,
+Codex, Cursor, OpenCode) depuis une interface de bureau, avec rotation de
+comptes, quotas visibles, modes de travail à périmètre réel et une passerelle
+mobile.
+
+Né de [t3code](https://github.com/pingdotgg/t3code) (MIT — la notice d'origine
+reste dans [LICENSE](LICENSE)), parti vivre sa vie le 03/08/2026. Réf amont
+gelée : `69dfb7f09a47`, tag `coupe-amont`. La doctrine de la coupe vit dans
+[docs/INDEPENDANCE.md](docs/INDEPENDANCE.md).
+
+## Démarrer
+
+```bash
+npm ci
+npm run dev
+```
+
+Les portes avant tout commit : `npx vp check --fix` · `npm run typecheck` ·
+`npx vp run test`.
+
+---
+
+<details>
+<summary>README d'origine (t3code, conservé pour l'histoire)</summary>
+
 # T3 Code
 
 T3 Code is an "agent harness control surface". It enables control of the agents on your machine with a best-in-class mobile app ([iOS](https://apps.apple.com/us/app/t3-code-remote-claude-more/id6787819824), [Android](https://play.google.com/store/apps/details?id=com.t3tools.t3code)), [web app](https://app.t3.codes) and [Electron-based desktop app](https://t3.codes).
@@ -105,3 +133,5 @@ vp i
 Read [CONTRIBUTING.md](./CONTRIBUTING.md) before opening an issue or PR.
 
 Need support? Join the [Discord](https://discord.gg/jn4EGJjrvv).
+
+</details>
