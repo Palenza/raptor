@@ -9,6 +9,19 @@ import { ProviderInstanceConfig, ProviderInstanceId } from "./providerInstance.t
 
 // ── Client Settings (local-only) ───────────────────────────────
 
+/**
+ * QUAND LE BLOC « fichiers modifiés » S'OUVRE TOUT SEUL.
+ *
+ * « auto » garde l'heuristique d'origine — dernier tour, peu de fichiers, peu
+ * de lignes. Les deux autres existent parce qu'une heuristique, aussi bonne
+ * soit-elle, ne convient pas à tout le monde : certains veulent voir le diff
+ * à chaque fois, d'autres jamais. Volé à opencode, qui règle séparément le
+ * dépliage des outils shell et des outils d'édition.
+ */
+export const ChangedFilesExpansion = Schema.Literals(["auto", "always", "never"]);
+export type ChangedFilesExpansion = typeof ChangedFilesExpansion.Type;
+export const DEFAULT_CHANGED_FILES_EXPANSION: ChangedFilesExpansion = "auto";
+
 export const TimestampFormat = Schema.Literals(["locale", "12-hour", "24-hour"]);
 export type TimestampFormat = typeof TimestampFormat.Type;
 export const DEFAULT_TIMESTAMP_FORMAT: TimestampFormat = "locale";
@@ -85,6 +98,9 @@ export const ClientSettingsSchema = Schema.Struct({
    * N'agit que sur les fils CRÉÉS ENSUITE : un fil en cours garde le sien,
    * qui se change dans son propre sélecteur.
    */
+  changedFilesExpansion: ChangedFilesExpansion.pipe(
+    Schema.withDecodingDefault(Effect.succeed(DEFAULT_CHANGED_FILES_EXPANSION)),
+  ),
   defaultRuntimeMode: RuntimeMode.pipe(
     Schema.withDecodingDefault(Effect.succeed(DEFAULT_RUNTIME_MODE)),
   ),
@@ -797,6 +813,7 @@ export const ClientSettingsPatch = Schema.Struct({
   autoOpenPlanSidebar: Schema.optionalKey(Schema.Boolean),
   confirmThreadArchive: Schema.optionalKey(Schema.Boolean),
   confirmThreadDelete: Schema.optionalKey(Schema.Boolean),
+  changedFilesExpansion: Schema.optionalKey(ChangedFilesExpansion),
   defaultRuntimeMode: Schema.optionalKey(RuntimeMode),
   diffIgnoreWhitespace: Schema.optionalKey(Schema.Boolean),
   environmentIdentificationMode: Schema.optionalKey(EnvironmentIdentificationMode),

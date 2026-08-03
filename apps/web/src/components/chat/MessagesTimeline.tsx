@@ -100,7 +100,12 @@ import {
 } from "~/lib/previewAnnotation";
 import { cn } from "~/lib/utils";
 import { useUiStateStore } from "~/uiStateStore";
-import { type TimestampFormat } from "@t3tools/contracts/settings";
+import { useClientSettings } from "../../hooks/useSettings";
+import {
+  type ChangedFilesExpansion,
+  type ClientSettings,
+  type TimestampFormat,
+} from "@t3tools/contracts/settings";
 import { formatChatTimestampTooltip, formatShortTimestamp } from "../../timestampFormat";
 
 import {
@@ -116,6 +121,14 @@ import {
   parseReviewCommentMessageSegments,
   type ReviewCommentContext,
 } from "../../reviewCommentContext";
+
+/**
+ * Sélecteur au niveau MODULE : `useClientSettings` le garde en dépendance
+ * d'un `useMemo`. Une flèche recréée à chaque rendu invaliderait le mémo à
+ * chaque frappe.
+ */
+const selectChangedFilesExpansion = (settings: ClientSettings): ChangedFilesExpansion =>
+  settings.changedFilesExpansion;
 
 // ---------------------------------------------------------------------------
 // Context — shared state consumed by every row component via Context.
@@ -1403,8 +1416,12 @@ function AssistantChangedFilesSectionInner({
     (store) => store.threadChangedFilesExpandedById[routeThreadKey]?.[turnSummary.turnId],
   );
   const setExpanded = useUiStateStore((store) => store.setThreadChangedFilesExpanded);
+  // Lu à la PREMIÈRE construction seulement, comme l'était l'heuristique :
+  // rebasculer un bloc déjà ouvert parce qu'on a changé un réglage ferait
+  // sauter le fil sous les yeux de quelqu'un en train de lire.
+  const changedFilesExpansion = useClientSettings(selectChangedFilesExpansion);
   const [autoExpanded] = useState(() =>
-    shouldAutoExpandChangedFiles(checkpointFiles, isLatestTurn),
+    shouldAutoExpandChangedFiles(checkpointFiles, isLatestTurn, changedFilesExpansion),
   );
   const [allDirectoriesExpanded, setAllDirectoriesExpanded] = useState(autoExpanded);
   const expanded = persistedExpanded ?? (isLatestTurn && autoExpanded);

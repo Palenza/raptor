@@ -145,6 +145,20 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "changed-files-expansion",
+    title: "Changed files expansion",
+    to: "/settings/general",
+    keywords: [
+      "diff",
+      "déplier",
+      "replier",
+      "fichiers modifiés",
+      "expand",
+      "collapse",
+      "verbosité",
+    ],
+  },
+  {
     id: "default-runtime-mode",
     title: "Default execution mode",
     to: "/settings/general",

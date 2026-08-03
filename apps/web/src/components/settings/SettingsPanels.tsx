@@ -40,6 +40,7 @@ import {
 } from "@t3tools/client-runtime/state/runtime";
 import {
   DEFAULT_ENVIRONMENT_IDENTIFICATION_MODE,
+  type ChangedFilesExpansion,
   DEFAULT_UNIFIED_SETTINGS,
   type EnvironmentIdentificationMode,
   MAX_GLASS_OPACITY,
@@ -165,6 +166,13 @@ import { useAtomCommand } from "../../state/use-atom-command";
  * plutôt qu'un `switch` — si un mode est ajouté au contrat, le compilateur
  * exige son libellé ici au lieu de laisser un bouton vide.
  */
+/** Le nom COURT de chaque choix, pour le bouton fermé — même règle que les modes. */
+const CHANGED_FILES_EXPANSION_LABELS: Record<ChangedFilesExpansion, string> = {
+  auto: "Auto",
+  always: "Always open",
+  never: "Always collapsed",
+};
+
 const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
   "approval-required": "Reads only",
   "auto-accept-edits": "Edits this project",
@@ -1349,6 +1357,53 @@ export function GeneralSettingsPanel() {
                 </SelectItem>
                 <SelectItem hideIndicator value="24-hour">
                   {TIMESTAMP_FORMAT_LABELS["24-hour"]}
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+
+        {/* L'heuristique d'origine (dernier tour, ≤ 5 fichiers, ≤ 200 lignes)
+            reste sous « auto » : le défaut ne change rien pour personne. Les
+            deux autres existent parce qu'une heuristique, aussi bien réglée
+            soit-elle, a forcément tort pour quelqu'un — et jusqu'ici ce
+            quelqu'un n'avait aucun recours. */}
+        <SettingsRow
+          {...searchableSetting("changed-files-expansion")}
+          description="Whether the “files changed” block opens on its own. Auto opens it for a small diff on the latest turn."
+          resetAction={
+            settings.changedFilesExpansion !== DEFAULT_UNIFIED_SETTINGS.changedFilesExpansion ? (
+              <SettingResetButton
+                label="changed files expansion"
+                onClick={() =>
+                  updateSettings({
+                    changedFilesExpansion: DEFAULT_UNIFIED_SETTINGS.changedFilesExpansion,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.changedFilesExpansion}
+              onValueChange={(value) =>
+                updateSettings({ changedFilesExpansion: value as ChangedFilesExpansion })
+              }
+            >
+              <SelectTrigger className="w-full sm:w-52" aria-label="Changed files expansion">
+                <SelectValue>
+                  {CHANGED_FILES_EXPANSION_LABELS[settings.changedFilesExpansion]}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="auto">
+                  Auto — opens for a small diff
+                </SelectItem>
+                <SelectItem hideIndicator value="always">
+                  Always open
+                </SelectItem>
+                <SelectItem hideIndicator value="never">
+                  Always collapsed
                 </SelectItem>
               </SelectPopup>
             </Select>
