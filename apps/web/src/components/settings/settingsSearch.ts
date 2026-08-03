@@ -211,19 +211,19 @@ export const SETTINGS_SEARCH_ITEMS = [
     id: "sound-agent-finished",
     title: "Agent finished sound",
     to: "/settings/general",
-    keywords: ["son", "sound", "silencieux", "muet", "mute", "terminé", "notifications"],
+    keywords: ["son", "silencieux", "muet", "mute", "terminé", "notifications"],
   },
   {
     id: "sound-permission-required",
     title: "Permission required sound",
     to: "/settings/general",
-    keywords: ["son", "sound", "silencieux", "muet", "mute", "approbation", "notifications"],
+    keywords: ["son", "silencieux", "muet", "mute", "approbation", "notifications"],
   },
   {
     id: "sound-error",
     title: "Error sound",
     to: "/settings/general",
-    keywords: ["son", "sound", "silencieux", "muet", "mute", "erreur", "échec", "notifications"],
+    keywords: ["son", "silencieux", "muet", "mute", "erreur", "échec", "notifications"],
   },
   {
     id: "diagnostics",

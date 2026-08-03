@@ -33,7 +33,27 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { racineDuDepot } from "../../racineDuDepot.ts";
 
-const DOSSIER_REGLAGES = "apps/web/src/components/settings";
+/**
+ * LE TERRITOIRE DU GARDE — deux dossiers, pas un.
+ *
+ * Un réglage ne vit pas seulement dans la page Réglages. Le menu de contrôles
+ * du composer porte le mode d'exécution, l'effort, le modèle : ce sont des
+ * réglages au sens plein, et ce sont même ceux qu'on touche le plus souvent
+ * puisqu'ils sont à portée de pouce pendant le travail.
+ *
+ * Les laisser hors du garde, c'était laisser une porte ouverte : la règle
+ * n'aurait pas enseigné la rigueur, elle aurait enseigné où poser le contrôle
+ * cosmétique pour qu'il passe. Mesuré le 03/08 avant d'élargir : 6 contrôles
+ * dans `chat`, tous déjà câblés — donc l'élargissement ne répare rien. Il
+ * ferme la porte.
+ */
+const DOSSIERS_GARDES = [
+  "apps/web/src/components/settings",
+  "apps/web/src/components/chat",
+] as const;
+
+/** Le dossier des PANNEAUX, seul concerné par les règles propres à la page. */
+const DOSSIER_REGLAGES = DOSSIERS_GARDES[0];
 
 /**
  * L'échappatoire, et elle doit rester CHÈRE à écrire.
@@ -44,11 +64,21 @@ const DOSSIER_REGLAGES = "apps/web/src/components/settings";
  */
 const MARQUEUR_ASSUME = "reglage-inerte-assume:";
 
+function fichiersDuDossier(racine: string, dossier: string): string[] {
+  const chemin = NodePath.join(racine, dossier);
+  return NodeFS.readdirSync(chemin)
+    .filter((nom) => nom.endsWith(".tsx") && !nom.includes(".test.") && !nom.includes(".browser."))
+    .map((nom) => NodePath.join(chemin, nom));
+}
+
+/** Les panneaux de la page Réglages — pour les règles qui ne valent que là. */
 function fichiersDeReglages(racine: string): string[] {
-  const dossier = NodePath.join(racine, DOSSIER_REGLAGES);
-  return NodeFS.readdirSync(dossier)
-    .filter((nom) => nom.endsWith(".tsx") && !nom.includes(".test."))
-    .map((nom) => NodePath.join(dossier, nom));
+  return fichiersDuDossier(racine, DOSSIER_REGLAGES);
+}
+
+/** Tout le territoire : partout où un contrôle promet un geste. */
+function fichiersGardes(racine: string): string[] {
+  return DOSSIERS_GARDES.flatMap((dossier) => fichiersDuDossier(racine, dossier));
 }
 
 /**
@@ -228,6 +258,10 @@ function estInerte(valeur: string): boolean {
 describe("les réglages agissent, ils ne décorent pas", () => {
   const racine = racineDuDepot();
   const fichiers = fichiersDeReglages(racine);
+  // Le territoire ÉLARGI, pour les règles qui valent partout où un contrôle
+  // promet un geste. Les règles propres à la PAGE Réglages (description
+  // obligatoire, bornes des nombres) gardent `fichiers`.
+  const partout = fichiersGardes(racine);
 
   it("il y a bien des panneaux à inspecter", () => {
     // Sans ce garde, les tests suivants passeraient sur une liste vide — un
@@ -344,7 +378,7 @@ describe("les réglages agissent, ils ne décorent pas", () => {
   it("aucun interrupteur n'est purement décoratif", () => {
     const morts: string[] = [];
 
-    for (const chemin of fichiers) {
+    for (const chemin of partout) {
       const contenu = NodeFS.readFileSync(chemin, "utf8");
       const lignes = contenu.split("\n");
       for (const { ligne, texte } of interrupteurs(contenu)) {
@@ -377,7 +411,7 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     // plus coûteux de l'écran — l'utilisateur croit avoir choisi.
     const mortes: string[] = [];
 
-    for (const chemin of fichiers) {
+    for (const chemin of partout) {
       const contenu = NodeFS.readFileSync(chemin, "utf8");
       const lignes = contenu.split("\n");
       for (const { ligne, texte } of balises(contenu, "Select")) {
@@ -524,7 +558,7 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     const morts: string[] = [];
     let vus = 0;
 
-    for (const chemin of fichiers) {
+    for (const chemin of partout) {
       const contenu = NodeFS.readFileSync(chemin, "utf8");
       const lignes = contenu.split("\n");
       for (const [nom, motif] of Object.entries(AUTRES)) {
@@ -642,7 +676,7 @@ describe("les réglages agissent, ils ne décorent pas", () => {
     const menteurs: string[] = [];
     let lus = 0;
 
-    for (const chemin of fichiers) {
+    for (const chemin of partout) {
       const contenu = NodeFS.readFileSync(chemin, "utf8");
       const lignes = contenu.split("\n");
       for (const nom of ["Switch", "Select"] as const) {
