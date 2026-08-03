@@ -1,4 +1,4 @@
-import { GaugeIcon, PlugIcon, SettingsIcon, SlidersHorizontalIcon } from "lucide-react";
+import { GaugeIcon, PlugIcon, SlidersHorizontalIcon } from "lucide-react";
 import { memo, useCallback, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 
@@ -28,6 +28,7 @@ import {
   SidebarTrigger,
   useSidebar,
 } from "../ui/sidebar";
+import { PiedDuCompte } from "./PiedDuCompte";
 import { SidebarForkUpdatePill } from "./SidebarForkUpdatePill";
 import { SidebarProviderUpdatePill } from "./SidebarProviderUpdatePill";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
@@ -205,7 +206,24 @@ function QuickSettingLink({
   );
 }
 
-export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
+/**
+ * LE PIED, LE MÊME DANS LES DEUX ÉTATS DU RAIL.
+ *
+ * `enReglages` ne retire QUE ce qui parle de l'atelier — les pastilles de
+ * mise à jour, le carnet, les liens rapides. La ligne du compte, elle, est
+ * rendue dans les deux cas, en dernier, donc ancrée au même pixel : c'est ce
+ * qui fait lire la bascule comme un changement de contenu et non comme un
+ * départ vers une autre page.
+ *
+ * Le lien « Settings » qui vivait ici a disparu au profit de la molette : deux
+ * portes vers le même endroit, à trois centimètres l'une de l'autre, ne
+ * servaient qu'à faire hésiter.
+ */
+export const SidebarChromeFooter = memo(function SidebarChromeFooter({
+  enReglages = false,
+}: {
+  readonly enReglages?: boolean;
+}) {
   const navigate = useNavigate();
   const preventingSleep = useAntiVeilleStore((state) => state.preventingSleep);
   const { isMobile, setOpenMobile } = useSidebar();
@@ -218,43 +236,39 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
     },
     [isMobile, navigate, setOpenMobile],
   );
-  const handleSettingsClick = useCallback(() => {
-    navigateClosingMobile("/settings");
-  }, [navigateClosingMobile]);
 
   return (
     <SidebarFooter className="p-[var(--sidebar-content-inset)]">
-      <SidebarForkUpdatePill />
-      <SidebarProviderUpdatePill />
-      <SidebarUpdatePill />
-      {/* Le mode de travail est un RÉGLAGE, pas un favori : en tête de sidebar
-          il s'intercalait entre les liens épinglés et la recherche, coupant
-          la grille en deux (capture 30/07). Sa place est ici, avec General et
-          Providers. */}
-      {/* Le carnet EN PREMIER : une panne que le système n'a pas su lire est
-          la chose la plus urgente à voir, et la seule qui se paie en fils
-          morts si elle reste invisible. */}
-      <SidebarCarnet />
-      {/* Le REGLAGE vit dans le composeur (à côté de Build) ; ici ne reste que
-          le CRI quand un mode restrictif désarme les agents. */}
-      <SidebarModeTravail />
-      {/* La mémoire a DÉMÉNAGÉ dans la barre du composeur, à côté du modèle et
-          du mode — même registre : sous quelles règles ce message part-il ?
-          La garder ici EN PLUS faisait deux entrées pour une seule chose, et
-          rendait la colonne plus longue sans rien apprendre de neuf. */}
-      <SidebarMenu>
-        {SIDEBAR_QUICK_LINKS.map((link) => (
-          <SidebarMenuItem key={link.to}>
-            <QuickSettingLink link={link} onNavigate={navigateClosingMobile} />
-          </SidebarMenuItem>
-        ))}
-        <SidebarMenuItem>
-          <SidebarMenuButton onClick={handleSettingsClick}>
-            <SettingsIcon />
-            <span>Settings</span>
-          </SidebarMenuButton>
-        </SidebarMenuItem>
-      </SidebarMenu>
+      {enReglages ? null : (
+        <>
+          <SidebarForkUpdatePill />
+          <SidebarProviderUpdatePill />
+          <SidebarUpdatePill />
+          {/* Le mode de travail est un RÉGLAGE, pas un favori : en tête de
+              sidebar il s'intercalait entre les liens épinglés et la recherche,
+              coupant la grille en deux (capture 30/07). Sa place est ici, avec
+              General et Providers. */}
+          {/* Le carnet EN PREMIER : une panne que le système n'a pas su lire est
+              la chose la plus urgente à voir, et la seule qui se paie en fils
+              morts si elle reste invisible. */}
+          <SidebarCarnet />
+          {/* Le REGLAGE vit dans le composeur (à côté de Build) ; ici ne reste
+              que le CRI quand un mode restrictif désarme les agents. */}
+          <SidebarModeTravail />
+          {/* La mémoire a DÉMÉNAGÉ dans la barre du composeur, à côté du modèle
+              et du mode — même registre : sous quelles règles ce message
+              part-il ? La garder ici EN PLUS faisait deux entrées pour une
+              seule chose, et rendait la colonne plus longue sans rien
+              apprendre de neuf. */}
+          <SidebarMenu>
+            {SIDEBAR_QUICK_LINKS.map((link) => (
+              <SidebarMenuItem key={link.to}>
+                <QuickSettingLink link={link} onNavigate={navigateClosingMobile} />
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </>
+      )}
       {/* LA VERSION, EN PERMANENCE — et ce n'est pas cosmétique.
        *
        * Le 01/08, Enzo a piloté une app 149 commits en retard sans le savoir,
@@ -291,6 +305,10 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter() {
       >
         v{APP_BUILD_VERSION}
       </div>
+      {/* EN DERNIER, TOUJOURS : le pied est ancré en bas de colonne, donc cette
+          ligne occupe le même pixel que la barre montre les projets ou les
+          réglages. C'est ce qui se voit. */}
+      <PiedDuCompte />
     </SidebarFooter>
   );
 });

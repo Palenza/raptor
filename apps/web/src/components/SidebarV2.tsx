@@ -57,7 +57,7 @@ import {
   type MouseEvent as ReactMouseEvent,
   type ReactNode,
 } from "react";
-import { useParams, useRouter } from "@tanstack/react-router";
+import { useLocation, useParams, useRouter } from "@tanstack/react-router";
 
 import {
   isAtomCommandInterrupted,
@@ -181,6 +181,9 @@ import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "./u
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "./ui/select";
 import { SidebarContent, SidebarGroup, SidebarMenuButton, useSidebar } from "./ui/sidebar";
 import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrome";
+import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
+import { MARQUEUR_CONTENU_ATELIER, RestaurationDuRail } from "./sidebar/useBasculeDuRail";
+import { estUnCheminDeReglages } from "./sidebar/railDesReglages";
 import { Popover, PopoverPopup, PopoverTrigger } from "./ui/popover";
 import { Tooltip, TooltipPopup, TooltipProvider, TooltipTrigger } from "./ui/tooltip";
 import { useComposerDraftStore } from "../composerDraftStore";
@@ -1235,6 +1238,8 @@ export default function SidebarV2() {
   const projectOrder = useUiStateStore((store) => store.projectOrder);
   const threads = useThreadShells();
   const router = useRouter();
+  const pathname = useLocation({ select: (emplacement) => emplacement.pathname });
+  const isOnSettings = estUnCheminDeReglages(pathname);
   const { isMobile, setOpenMobile } = useSidebar();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const autoSettleAfterDays = useClientSettings((s) => s.sidebarAutoSettleAfterDays);
@@ -2799,468 +2804,496 @@ export default function SidebarV2() {
   return (
     <>
       <SidebarChromeHeader isElectron={isElectron} />
-      <SidebarFavoritesGrid />
-      <SidebarPromesses />
-      <SidebarContent
-        className="gap-0"
-        fixedHeader={
-          <SidebarGroup className="gap-1 p-[var(--sidebar-content-inset)]">
-            <div className="flex items-center gap-1">
-              <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
-                <SearchIcon className="size-4 shrink-0 text-sidebar-muted-foreground/80" />
-                <Input
-                  ref={threadSearchInputRef}
-                  nativeInput
-                  unstyled
-                  type="search"
-                  value={threadSearchQuery}
-                  onChange={(event) => {
-                    setThreadSearchQuery(event.currentTarget.value);
-                    setActiveSearchResultIndex(0);
-                  }}
-                  onKeyDown={handleThreadSearchKeyDown}
-                  placeholder="Search"
-                  aria-label="Search threads"
-                  role="combobox"
-                  aria-autocomplete="list"
-                  aria-expanded={isSearchingThreads && threadSearchResults.length > 0}
-                  aria-controls={
-                    isSearchingThreads && threadSearchResults.length > 0
-                      ? "sidebar-thread-search-results"
-                      : undefined
-                  }
-                  aria-activedescendant={
-                    isSearchingThreads && threadSearchResults[activeSearchResultIndex]
-                      ? `sidebar-thread-search-result-${activeSearchResultIndex}`
-                      : undefined
-                  }
-                  className="min-w-0 flex-1 [&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:font-medium [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:placeholder:text-sidebar-muted-foreground"
-                />
-                {isSearchingThreads ? (
-                  <Button
-                    type="button"
-                    size="icon-xs"
-                    variant="ghost"
-                    className="size-5 shrink-0 rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-control-surface hover:text-sidebar-foreground"
-                    aria-label="Clear thread search"
-                    onClick={() => {
-                      clearThreadSearch();
-                      threadSearchInputRef.current?.focus();
-                    }}
-                  >
-                    <XIcon className="size-3" />
-                  </Button>
-                ) : null}
-              </div>
-              <div className="shrink-0">
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <SidebarMenuButton
-                        size="icon"
-                        type="button"
-                        className="relative focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
-                        onClick={handleNewThreadClick}
-                        disabled={projects.length === 0}
-                        aria-label="New thread"
-                      />
-                    }
-                  >
-                    <SquarePenIcon />
-                    <span
-                      className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-                      aria-hidden="true"
-                    />
-                  </TooltipTrigger>
-                  <TooltipPopup side="right">
-                    {newThreadShortcutLabel
-                      ? `New thread (${newThreadShortcutLabel})`
-                      : "New thread"}
-                  </TooltipPopup>
-                </Tooltip>
-              </div>
-            </div>
-            {projectGroups.length > 0 ? (
-              <div className="flex items-center gap-1">
-                <Menu open={projectScopeMenuOpen} onOpenChange={setProjectScopeMenuOpen}>
-                  <MenuTrigger
-                    render={
-                      <SidebarMenuButton
-                        aria-label="Filter threads by project"
-                        className="min-w-0 flex-1 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
-                      />
-                    }
-                  >
-                    {scopedProjectGroup ? (
-                      <ProjectFavicon
-                        environmentId={scopedProjectGroup.environmentId}
-                        cwd={scopedProjectGroup.workspaceRoot}
-                        className="size-4 shrink-0"
-                      />
-                    ) : (
-                      <FolderIcon className="size-4 shrink-0" />
-                    )}
-                    <span className="min-w-0 flex-1 truncate">
-                      {scopedProjectGroup?.displayName ?? "All projects"}
-                    </span>
-                    <ChevronDownIcon className="-mr-px size-4 shrink-0" />
-                  </MenuTrigger>
-                  <MenuPopup align="start" className="w-(--anchor-width)">
-                    <MenuRadioGroup
-                      value={projectScopeKey ?? "all"}
-                      onValueChange={(value) =>
-                        setProjectScopeKey(value === "all" ? null : (value as string))
+      {/* LE RAIL CHANGE DE CONTENU — il ne cède pas la place, et il ne se fait
+          pas non plus remplacer par l'AUTRE barre.
+          Avant, `/settings` forçait le retour à la v1 : la v2 était démontée
+          entière, donc tout son état mourait — et le « retour exactement où on
+          était » ne pouvait pas exister. Chaque barre porte désormais la nav
+          des réglages elle-même, entre son propre en-tête et son propre pied. */}
+      {isOnSettings ? (
+        <SettingsSidebarNav pathname={pathname} />
+      ) : (
+        <>
+          <RestaurationDuRail />
+          <SidebarFavoritesGrid />
+          <SidebarPromesses />
+          <SidebarContent
+            className="gap-0"
+            {...{ [MARQUEUR_CONTENU_ATELIER]: "" }}
+            fixedHeader={
+              <SidebarGroup className="gap-1 p-[var(--sidebar-content-inset)]">
+                <div className="flex items-center gap-1">
+                  <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground">
+                    <SearchIcon className="size-4 shrink-0 text-sidebar-muted-foreground/80" />
+                    <Input
+                      ref={threadSearchInputRef}
+                      nativeInput
+                      unstyled
+                      type="search"
+                      value={threadSearchQuery}
+                      onChange={(event) => {
+                        setThreadSearchQuery(event.currentTarget.value);
+                        setActiveSearchResultIndex(0);
+                      }}
+                      onKeyDown={handleThreadSearchKeyDown}
+                      placeholder="Search"
+                      aria-label="Search threads"
+                      role="combobox"
+                      aria-autocomplete="list"
+                      aria-expanded={isSearchingThreads && threadSearchResults.length > 0}
+                      aria-controls={
+                        isSearchingThreads && threadSearchResults.length > 0
+                          ? "sidebar-thread-search-results"
+                          : undefined
                       }
-                    >
-                      <MenuRadioItem
-                        value="all"
-                        closeOnClick
-                        className="h-8 min-h-8 px-1 py-0 text-sm font-medium [&>span:last-child]:flex [&>span:last-child]:min-w-0 [&>span:last-child]:items-center [&>span:last-child]:gap-2"
+                      aria-activedescendant={
+                        isSearchingThreads && threadSearchResults[activeSearchResultIndex]
+                          ? `sidebar-thread-search-result-${activeSearchResultIndex}`
+                          : undefined
+                      }
+                      className="min-w-0 flex-1 [&_[data-slot=input]]:h-auto [&_[data-slot=input]]:p-0 [&_[data-slot=input]]:leading-normal [&_[data-slot=input]]:text-sm [&_[data-slot=input]]:font-medium [&_[data-slot=input]]:text-sidebar-foreground [&_[data-slot=input]]:placeholder:text-sidebar-muted-foreground"
+                    />
+                    {isSearchingThreads ? (
+                      <Button
+                        type="button"
+                        size="icon-xs"
+                        variant="ghost"
+                        className="size-5 shrink-0 rounded-sm text-sidebar-muted-foreground hover:bg-sidebar-control-surface hover:text-sidebar-foreground"
+                        aria-label="Clear thread search"
+                        onClick={() => {
+                          clearThreadSearch();
+                          threadSearchInputRef.current?.focus();
+                        }}
                       >
-                        <FolderIcon className="size-4 shrink-0" />
-                        <span className="min-w-0 truncate text-sm">All projects</span>
-                      </MenuRadioItem>
-                      {projectGroups.map((project) => {
-                        const scopeKey = project.projectKey;
-                        return (
+                        <XIcon className="size-3" />
+                      </Button>
+                    ) : null}
+                  </div>
+                  <div className="shrink-0">
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <SidebarMenuButton
+                            size="icon"
+                            type="button"
+                            className="relative focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+                            onClick={handleNewThreadClick}
+                            disabled={projects.length === 0}
+                            aria-label="New thread"
+                          />
+                        }
+                      >
+                        <SquarePenIcon />
+                        <span
+                          className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+                          aria-hidden="true"
+                        />
+                      </TooltipTrigger>
+                      <TooltipPopup side="right">
+                        {newThreadShortcutLabel
+                          ? `New thread (${newThreadShortcutLabel})`
+                          : "New thread"}
+                      </TooltipPopup>
+                    </Tooltip>
+                  </div>
+                </div>
+                {projectGroups.length > 0 ? (
+                  <div className="flex items-center gap-1">
+                    <Menu open={projectScopeMenuOpen} onOpenChange={setProjectScopeMenuOpen}>
+                      <MenuTrigger
+                        render={
+                          <SidebarMenuButton
+                            aria-label="Filter threads by project"
+                            className="min-w-0 flex-1 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+                          />
+                        }
+                      >
+                        {scopedProjectGroup ? (
+                          <ProjectFavicon
+                            environmentId={scopedProjectGroup.environmentId}
+                            cwd={scopedProjectGroup.workspaceRoot}
+                            className="size-4 shrink-0"
+                          />
+                        ) : (
+                          <FolderIcon className="size-4 shrink-0" />
+                        )}
+                        <span className="min-w-0 flex-1 truncate">
+                          {scopedProjectGroup?.displayName ?? "All projects"}
+                        </span>
+                        <ChevronDownIcon className="-mr-px size-4 shrink-0" />
+                      </MenuTrigger>
+                      <MenuPopup align="start" className="w-(--anchor-width)">
+                        <MenuRadioGroup
+                          value={projectScopeKey ?? "all"}
+                          onValueChange={(value) =>
+                            setProjectScopeKey(value === "all" ? null : (value as string))
+                          }
+                        >
                           <MenuRadioItem
-                            key={scopeKey}
-                            value={scopeKey}
+                            value="all"
                             closeOnClick
                             className="h-8 min-h-8 px-1 py-0 text-sm font-medium [&>span:last-child]:flex [&>span:last-child]:min-w-0 [&>span:last-child]:items-center [&>span:last-child]:gap-2"
                           >
-                            <ProjectFavicon
-                              environmentId={project.environmentId}
-                              cwd={project.workspaceRoot}
-                              className="size-4 shrink-0"
-                            />
-                            <span className="min-w-0 truncate text-sm">{project.displayName}</span>
-                            <button
-                              type="button"
-                              aria-label={`Project actions for ${project.displayName}`}
-                              title={`Project actions for ${project.displayName}`}
-                              className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground/55 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                              onPointerDown={(event) => event.stopPropagation()}
-                              onClick={(event) => {
-                                void handleProjectActions(event, project);
-                              }}
-                            >
-                              <EllipsisIcon className="size-3.5" />
-                            </button>
+                            <FolderIcon className="size-4 shrink-0" />
+                            <span className="min-w-0 truncate text-sm">All projects</span>
                           </MenuRadioItem>
-                        );
-                      })}
-                    </MenuRadioGroup>
-                  </MenuPopup>
-                </Menu>
-                <Tooltip>
-                  <TooltipTrigger
-                    render={
-                      <SidebarMenuButton
-                        size="icon"
-                        className="relative shrink-0 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
-                        onClick={openAddProjectCommandPalette}
-                        type="button"
-                        aria-label="New project"
-                      />
-                    }
+                          {projectGroups.map((project) => {
+                            const scopeKey = project.projectKey;
+                            return (
+                              <MenuRadioItem
+                                key={scopeKey}
+                                value={scopeKey}
+                                closeOnClick
+                                className="h-8 min-h-8 px-1 py-0 text-sm font-medium [&>span:last-child]:flex [&>span:last-child]:min-w-0 [&>span:last-child]:items-center [&>span:last-child]:gap-2"
+                              >
+                                <ProjectFavicon
+                                  environmentId={project.environmentId}
+                                  cwd={project.workspaceRoot}
+                                  className="size-4 shrink-0"
+                                />
+                                <span className="min-w-0 truncate text-sm">
+                                  {project.displayName}
+                                </span>
+                                <button
+                                  type="button"
+                                  aria-label={`Project actions for ${project.displayName}`}
+                                  title={`Project actions for ${project.displayName}`}
+                                  className="ml-auto inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-md text-muted-foreground/55 outline-none transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                                  onPointerDown={(event) => event.stopPropagation()}
+                                  onClick={(event) => {
+                                    void handleProjectActions(event, project);
+                                  }}
+                                >
+                                  <EllipsisIcon className="size-3.5" />
+                                </button>
+                              </MenuRadioItem>
+                            );
+                          })}
+                        </MenuRadioGroup>
+                      </MenuPopup>
+                    </Menu>
+                    <Tooltip>
+                      <TooltipTrigger
+                        render={
+                          <SidebarMenuButton
+                            size="icon"
+                            className="relative shrink-0 focus-visible:ring-offset-2 focus-visible:ring-offset-sidebar"
+                            onClick={openAddProjectCommandPalette}
+                            type="button"
+                            aria-label="New project"
+                          />
+                        }
+                      >
+                        <FolderPlusIcon />
+                        <span
+                          className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
+                          aria-hidden="true"
+                        />
+                      </TooltipTrigger>
+                      <TooltipPopup side="right">New project</TooltipPopup>
+                    </Tooltip>
+                  </div>
+                ) : null}
+              </SidebarGroup>
+            }
+          >
+            <SidebarGroup className="px-[var(--sidebar-content-inset)] pb-1 pt-0">
+              {isSearchingThreads ? (
+                threadSearchResults.length > 0 ? (
+                  <TooltipProvider
+                    key="sidebar-thread-search-tooltips-150"
+                    delay={150}
+                    closeDelay={0}
+                    timeout={400}
                   >
-                    <FolderPlusIcon />
-                    <span
-                      className="pointer-events-none absolute left-1/2 top-1/2 size-[max(100%,3rem)] -translate-1/2 pointer-fine:hidden"
-                      aria-hidden="true"
-                    />
-                  </TooltipTrigger>
-                  <TooltipPopup side="right">New project</TooltipPopup>
-                </Tooltip>
-              </div>
-            ) : null}
-          </SidebarGroup>
-        }
-      >
-        <SidebarGroup className="px-[var(--sidebar-content-inset)] pb-1 pt-0">
-          {isSearchingThreads ? (
-            threadSearchResults.length > 0 ? (
-              <TooltipProvider
-                key="sidebar-thread-search-tooltips-150"
-                delay={150}
-                closeDelay={0}
-                timeout={400}
-              >
-                <ul
-                  id="sidebar-thread-search-results"
-                  role="listbox"
-                  aria-label="Thread search results"
-                  className="flex flex-col gap-px"
-                >
-                  {threadSearchResults.map((thread, index) => {
-                    const threadKey = scopedThreadKey(
-                      scopeThreadRef(thread.environmentId, thread.id),
-                    );
-                    return (
-                      <SidebarV2SearchResultRow
-                        key={threadKey}
-                        thread={thread}
-                        projectCwd={
-                          projectCwdByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null
-                        }
-                        projectTitle={
-                          projectDisplayNameByKey.get(
-                            `${thread.environmentId}:${thread.projectId}`,
-                          ) ?? null
-                        }
-                        environmentLabel={environmentLabelById.get(thread.environmentId) ?? null}
-                        providerEntryByInstanceId={providerEntryByInstanceId}
-                        isHighlighted={activeSearchResultIndex === index}
-                        isRouteActive={routeThreadKey === threadKey}
-                        resultId={`sidebar-thread-search-result-${index}`}
-                        onHighlight={() => setActiveSearchResultIndex(index)}
-                        onSelect={() => selectThreadSearchResult(thread)}
-                      />
-                    );
-                  })}
-                </ul>
-              </TooltipProvider>
-            ) : (
-              <p
-                role="status"
-                className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
-              >
-                No threads found
-              </p>
-            )
-          ) : null}
-          {!isSearchingThreads ? (
-            <TooltipProvider
-              key="sidebar-thread-tooltips-150"
-              delay={150}
-              closeDelay={0}
-              timeout={400}
-            >
-              <DndContext
-                sensors={threadDragSensors}
-                collisionDetection={closestCenter}
-                onDragEnd={handleThreadDragEnd}
-              >
-                <SortableContext items={sortableThreadIds} strategy={verticalListSortingStrategy}>
-                  <ul ref={attachListAutoAnimateRef} role="list" className="flex flex-col gap-px">
-                    {(() => {
-                      const renderThreadRow = (
-                        thread: EnvironmentThreadShell,
-                        section: "active" | "snoozed" | "settled",
-                      ) => {
+                    <ul
+                      id="sidebar-thread-search-results"
+                      role="listbox"
+                      aria-label="Thread search results"
+                      className="flex flex-col gap-px"
+                    >
+                      {threadSearchResults.map((thread, index) => {
                         const threadKey = scopedThreadKey(
                           scopeThreadRef(thread.environmentId, thread.id),
                         );
-                        // Settled and snoozed are the ONLY things that collapse a
-                        // row: every other thread is a full card. Density comes
-                        // from users (or the auto rules) actually parking work,
-                        // not from the sidebar second-guessing what still matters.
-                        const isCard = section === "active";
-                        const rowVariant = isCard ? "card" : "slim";
                         return (
-                          // Keyed per variant on purpose: when a thread settles,
-                          // the card fades out in place and the slim row fades
-                          // in at its settled position instead of one element
-                          // FLIP-sliding through every row in between (rows here
-                          // are translucent, so a crossing row reads as text
-                          // painted over text).
-                          <SortableThreadItem
-                            key={`${threadKey}:${rowVariant}`}
-                            id={threadKey}
-                            // Snoozed rows keep their wake-time order — dragging a
-                            // shelf sorted by "what comes back next" would lie.
-                            disabled={section === "snoozed"}
-                          >
-                            <SidebarV2Row
-                              thread={thread}
-                              variant={rowVariant}
-                              // Snoozed rows wake; settled rows un-settle (explicit
-                              // settles clear the override, auto-settled rows get
-                              // pinned active); cards settle.
-                              variantAction={
-                                section === "snoozed"
-                                  ? "unsnooze"
-                                  : section === "settled"
-                                    ? "unsettle"
-                                    : "settle"
-                              }
-                              settlementSupported={
-                                serverConfigs.get(thread.environmentId)?.environment.capabilities
-                                  .threadSettlement === true
-                              }
-                              snoozeSupported={
-                                serverConfigs.get(thread.environmentId)?.environment.capabilities
-                                  .threadSnooze === true
-                              }
-                              snoozeWakeLabelText={
-                                section === "snoozed" && thread.snoozedUntil != null
-                                  ? snoozeWakeLabel(thread.snoozedUntil, {
-                                      now: new Date().toISOString(),
-                                    })
-                                  : null
-                              }
-                              // All sections: a woken thread can classify straight
-                              // into the settled tail (PR merged while snoozed), and
-                              // the wake signal must survive the trip. Still-snoozed
-                              // rows resolve to null on their own.
-                              wokeAt={threadWokeAt(thread, { now: snoozeNow })}
-                              isActive={routeThreadKey === threadKey}
-                              jumpLabel={
-                                showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null
-                              }
-                              currentEnvironmentId={primaryEnvironmentId}
-                              environmentLabel={
-                                environmentLabelById.get(thread.environmentId) ?? null
-                              }
-                              projectCwd={
-                                projectCwdByKey.get(
-                                  `${thread.environmentId}:${thread.projectId}`,
-                                ) ?? null
-                              }
-                              projectTitle={
-                                projectDisplayNameByKey.get(
-                                  `${thread.environmentId}:${thread.projectId}`,
-                                ) ?? null
-                              }
-                              providerEntryByInstanceId={providerEntryByInstanceId}
-                              onThreadClick={handleThreadClick}
-                              onThreadActivate={navigateToThread}
-                              onStartRename={startThreadRename}
-                              onRenameTitleChange={setRenamingTitle}
-                              onCommitRename={commitThreadRename}
-                              onCancelRename={cancelThreadRename}
-                              isRenaming={renamingThreadKey === threadKey}
-                              renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
-                              onContextMenu={handleThreadContextMenu}
-                              onSettle={attemptSettle}
-                              onUnsettle={attemptUnsettle}
-                              onSnooze={attemptSnooze}
-                              onUnsnooze={attemptUnsnooze}
-                              onChangeRequestState={handleChangeRequestState}
-                            />
-                          </SortableThreadItem>
+                          <SidebarV2SearchResultRow
+                            key={threadKey}
+                            thread={thread}
+                            projectCwd={
+                              projectCwdByKey.get(`${thread.environmentId}:${thread.projectId}`) ??
+                              null
+                            }
+                            projectTitle={
+                              projectDisplayNameByKey.get(
+                                `${thread.environmentId}:${thread.projectId}`,
+                              ) ?? null
+                            }
+                            environmentLabel={
+                              environmentLabelById.get(thread.environmentId) ?? null
+                            }
+                            providerEntryByInstanceId={providerEntryByInstanceId}
+                            isHighlighted={activeSearchResultIndex === index}
+                            isRouteActive={routeThreadKey === threadKey}
+                            resultId={`sidebar-thread-search-result-${index}`}
+                            onHighlight={() => setActiveSearchResultIndex(index)}
+                            onSelect={() => selectThreadSearchResult(thread)}
+                          />
                         );
-                      };
-                      const items: ReactNode[] = activeThreads.map((thread) =>
-                        renderThreadRow(thread, "active"),
-                      );
-                      // Snoozed shelf: between the inbox and Settled — out of the
-                      // way, never gone. The header always renders while anything
-                      // is snoozed (the count is the whole footprint when
-                      // collapsed); rows only when expanded. Vanishes entirely at
-                      // count 0.
-                      if (snoozedThreads.length > 0) {
-                        items.push(
-                          <li
-                            key="snoozed-shelf-header"
-                            data-thread-selection-safe
-                            className="list-none"
-                          >
-                            <button
-                              type="button"
-                              onClick={toggleSnoozedShelf}
-                              aria-expanded={snoozedShelfExpanded}
-                              data-testid="sidebar-v2-snoozed-shelf-toggle"
-                              className="mb-1 mt-3 flex w-full cursor-pointer items-center gap-2 px-2.5 text-left"
-                            >
-                              <span className="text-xs font-medium text-blue-600 dark:text-blue-400">
-                                {snoozedShelfExpanded
-                                  ? "Snoozed"
-                                  : `Snoozed (${snoozedThreads.length})`}
-                              </span>
-                              <span className="h-px flex-1 bg-blue-500/20 dark:bg-blue-400/15" />
-                              <ChevronDownIcon
-                                aria-hidden
-                                className={cn(
-                                  "size-3 text-blue-600 transition-transform dark:text-blue-400",
-                                  snoozedShelfExpanded && "rotate-180",
-                                )}
-                              />
-                            </button>
-                          </li>,
-                        );
-                        for (const thread of visibleSnoozedThreads) {
-                          items.push(renderThreadRow(thread, "snoozed"));
-                        }
-                      }
-                      if (settledThreads.length > 0) {
-                        items.push(
-                          <li
-                            key="settled-shelf-header"
-                            data-thread-selection-safe
-                            className="list-none"
-                          >
-                            <button
-                              type="button"
-                              onClick={toggleSettledShelf}
-                              aria-expanded={settledShelfExpanded}
-                              data-testid="sidebar-v2-settled-shelf-toggle"
-                              className="mb-1 mt-3 flex w-full cursor-pointer items-center gap-2 px-2.5 text-left"
-                            >
-                              <span className="text-xs font-medium text-muted-foreground/50">
-                                {settledShelfExpanded
-                                  ? "Settled"
-                                  : `Settled (${settledThreads.length})`}
-                              </span>
-                              <span className="h-px flex-1 bg-sidebar-border/60" />
-                              <ChevronDownIcon
-                                aria-hidden
-                                className={cn(
-                                  "size-3 text-muted-foreground/50 transition-transform",
-                                  settledShelfExpanded && "rotate-180",
-                                )}
-                              />
-                            </button>
-                          </li>,
-                        );
-                      }
-                      for (const thread of renderedSettledThreads) {
-                        items.push(renderThreadRow(thread, "settled"));
-                      }
-                      return items;
-                    })()}
-                    {settledShelfExpanded && hiddenSettledCount > 0 ? (
-                      <li className="list-none">
-                        <button
-                          type="button"
-                          onClick={showMoreSettled}
-                          className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground/55 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-                        >
-                          <PlusIcon aria-hidden className="size-4 shrink-0" />
-                          Show {Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT)} more
-                        </button>
-                      </li>
-                    ) : null}
-                  </ul>
-                </SortableContext>
-              </DndContext>
-            </TooltipProvider>
-          ) : null}
-          {!isSearchingThreads &&
-          activeThreads.length + snoozedThreads.length + settledThreads.length === 0 ? (
-            <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
-              {projects.length === 0 ? (
-                <>
-                  <span>No projects yet</span>
-                  <button
-                    type="button"
-                    onClick={openAddProjectCommandPalette}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-[11px] font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                      })}
+                    </ul>
+                  </TooltipProvider>
+                ) : (
+                  <p
+                    role="status"
+                    className="px-2 py-6 text-center text-xs text-sidebar-muted-foreground"
                   >
-                    <PlusIcon className="-mx-0.5 size-3" />
-                    Add project
-                  </button>
-                </>
-              ) : scopedProjectGroup ? (
-                `No threads in ${scopedProjectGroup.displayName} yet`
-              ) : (
-                "No threads yet"
-              )}
-            </div>
-          ) : null}
-        </SidebarGroup>
-      </SidebarContent>
+                    No threads found
+                  </p>
+                )
+              ) : null}
+              {!isSearchingThreads ? (
+                <TooltipProvider
+                  key="sidebar-thread-tooltips-150"
+                  delay={150}
+                  closeDelay={0}
+                  timeout={400}
+                >
+                  <DndContext
+                    sensors={threadDragSensors}
+                    collisionDetection={closestCenter}
+                    onDragEnd={handleThreadDragEnd}
+                  >
+                    <SortableContext
+                      items={sortableThreadIds}
+                      strategy={verticalListSortingStrategy}
+                    >
+                      <ul
+                        ref={attachListAutoAnimateRef}
+                        role="list"
+                        className="flex flex-col gap-px"
+                      >
+                        {(() => {
+                          const renderThreadRow = (
+                            thread: EnvironmentThreadShell,
+                            section: "active" | "snoozed" | "settled",
+                          ) => {
+                            const threadKey = scopedThreadKey(
+                              scopeThreadRef(thread.environmentId, thread.id),
+                            );
+                            // Settled and snoozed are the ONLY things that collapse a
+                            // row: every other thread is a full card. Density comes
+                            // from users (or the auto rules) actually parking work,
+                            // not from the sidebar second-guessing what still matters.
+                            const isCard = section === "active";
+                            const rowVariant = isCard ? "card" : "slim";
+                            return (
+                              // Keyed per variant on purpose: when a thread settles,
+                              // the card fades out in place and the slim row fades
+                              // in at its settled position instead of one element
+                              // FLIP-sliding through every row in between (rows here
+                              // are translucent, so a crossing row reads as text
+                              // painted over text).
+                              <SortableThreadItem
+                                key={`${threadKey}:${rowVariant}`}
+                                id={threadKey}
+                                // Snoozed rows keep their wake-time order — dragging a
+                                // shelf sorted by "what comes back next" would lie.
+                                disabled={section === "snoozed"}
+                              >
+                                <SidebarV2Row
+                                  thread={thread}
+                                  variant={rowVariant}
+                                  // Snoozed rows wake; settled rows un-settle (explicit
+                                  // settles clear the override, auto-settled rows get
+                                  // pinned active); cards settle.
+                                  variantAction={
+                                    section === "snoozed"
+                                      ? "unsnooze"
+                                      : section === "settled"
+                                        ? "unsettle"
+                                        : "settle"
+                                  }
+                                  settlementSupported={
+                                    serverConfigs.get(thread.environmentId)?.environment
+                                      .capabilities.threadSettlement === true
+                                  }
+                                  snoozeSupported={
+                                    serverConfigs.get(thread.environmentId)?.environment
+                                      .capabilities.threadSnooze === true
+                                  }
+                                  snoozeWakeLabelText={
+                                    section === "snoozed" && thread.snoozedUntil != null
+                                      ? snoozeWakeLabel(thread.snoozedUntil, {
+                                          now: new Date().toISOString(),
+                                        })
+                                      : null
+                                  }
+                                  // All sections: a woken thread can classify straight
+                                  // into the settled tail (PR merged while snoozed), and
+                                  // the wake signal must survive the trip. Still-snoozed
+                                  // rows resolve to null on their own.
+                                  wokeAt={threadWokeAt(thread, { now: snoozeNow })}
+                                  isActive={routeThreadKey === threadKey}
+                                  jumpLabel={
+                                    showJumpHints ? (jumpLabelByKey.get(threadKey) ?? null) : null
+                                  }
+                                  currentEnvironmentId={primaryEnvironmentId}
+                                  environmentLabel={
+                                    environmentLabelById.get(thread.environmentId) ?? null
+                                  }
+                                  projectCwd={
+                                    projectCwdByKey.get(
+                                      `${thread.environmentId}:${thread.projectId}`,
+                                    ) ?? null
+                                  }
+                                  projectTitle={
+                                    projectDisplayNameByKey.get(
+                                      `${thread.environmentId}:${thread.projectId}`,
+                                    ) ?? null
+                                  }
+                                  providerEntryByInstanceId={providerEntryByInstanceId}
+                                  onThreadClick={handleThreadClick}
+                                  onThreadActivate={navigateToThread}
+                                  onStartRename={startThreadRename}
+                                  onRenameTitleChange={setRenamingTitle}
+                                  onCommitRename={commitThreadRename}
+                                  onCancelRename={cancelThreadRename}
+                                  isRenaming={renamingThreadKey === threadKey}
+                                  renamingTitle={
+                                    renamingThreadKey === threadKey ? renamingTitle : ""
+                                  }
+                                  onContextMenu={handleThreadContextMenu}
+                                  onSettle={attemptSettle}
+                                  onUnsettle={attemptUnsettle}
+                                  onSnooze={attemptSnooze}
+                                  onUnsnooze={attemptUnsnooze}
+                                  onChangeRequestState={handleChangeRequestState}
+                                />
+                              </SortableThreadItem>
+                            );
+                          };
+                          const items: ReactNode[] = activeThreads.map((thread) =>
+                            renderThreadRow(thread, "active"),
+                          );
+                          // Snoozed shelf: between the inbox and Settled — out of the
+                          // way, never gone. The header always renders while anything
+                          // is snoozed (the count is the whole footprint when
+                          // collapsed); rows only when expanded. Vanishes entirely at
+                          // count 0.
+                          if (snoozedThreads.length > 0) {
+                            items.push(
+                              <li
+                                key="snoozed-shelf-header"
+                                data-thread-selection-safe
+                                className="list-none"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={toggleSnoozedShelf}
+                                  aria-expanded={snoozedShelfExpanded}
+                                  data-testid="sidebar-v2-snoozed-shelf-toggle"
+                                  className="mb-1 mt-3 flex w-full cursor-pointer items-center gap-2 px-2.5 text-left"
+                                >
+                                  <span className="text-xs font-medium text-blue-600 dark:text-blue-400">
+                                    {snoozedShelfExpanded
+                                      ? "Snoozed"
+                                      : `Snoozed (${snoozedThreads.length})`}
+                                  </span>
+                                  <span className="h-px flex-1 bg-blue-500/20 dark:bg-blue-400/15" />
+                                  <ChevronDownIcon
+                                    aria-hidden
+                                    className={cn(
+                                      "size-3 text-blue-600 transition-transform dark:text-blue-400",
+                                      snoozedShelfExpanded && "rotate-180",
+                                    )}
+                                  />
+                                </button>
+                              </li>,
+                            );
+                            for (const thread of visibleSnoozedThreads) {
+                              items.push(renderThreadRow(thread, "snoozed"));
+                            }
+                          }
+                          if (settledThreads.length > 0) {
+                            items.push(
+                              <li
+                                key="settled-shelf-header"
+                                data-thread-selection-safe
+                                className="list-none"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={toggleSettledShelf}
+                                  aria-expanded={settledShelfExpanded}
+                                  data-testid="sidebar-v2-settled-shelf-toggle"
+                                  className="mb-1 mt-3 flex w-full cursor-pointer items-center gap-2 px-2.5 text-left"
+                                >
+                                  <span className="text-xs font-medium text-muted-foreground/50">
+                                    {settledShelfExpanded
+                                      ? "Settled"
+                                      : `Settled (${settledThreads.length})`}
+                                  </span>
+                                  <span className="h-px flex-1 bg-sidebar-border/60" />
+                                  <ChevronDownIcon
+                                    aria-hidden
+                                    className={cn(
+                                      "size-3 text-muted-foreground/50 transition-transform",
+                                      settledShelfExpanded && "rotate-180",
+                                    )}
+                                  />
+                                </button>
+                              </li>,
+                            );
+                          }
+                          for (const thread of renderedSettledThreads) {
+                            items.push(renderThreadRow(thread, "settled"));
+                          }
+                          return items;
+                        })()}
+                        {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                          <li className="list-none">
+                            <button
+                              type="button"
+                              onClick={showMoreSettled}
+                              className="flex h-9 w-full cursor-pointer items-center gap-2.5 rounded-md px-2.5 text-left text-sm text-sidebar-muted-foreground/55 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                            >
+                              <PlusIcon aria-hidden className="size-4 shrink-0" />
+                              Show {Math.min(hiddenSettledCount, SETTLED_TAIL_PAGE_COUNT)} more
+                            </button>
+                          </li>
+                        ) : null}
+                      </ul>
+                    </SortableContext>
+                  </DndContext>
+                </TooltipProvider>
+              ) : null}
+              {!isSearchingThreads &&
+              activeThreads.length + snoozedThreads.length + settledThreads.length === 0 ? (
+                <div className="flex flex-col items-center gap-2 px-2 py-6 text-center text-xs text-muted-foreground/60">
+                  {projects.length === 0 ? (
+                    <>
+                      <span>No projects yet</span>
+                      <button
+                        type="button"
+                        onClick={openAddProjectCommandPalette}
+                        className="inline-flex items-center gap-1.5 rounded-md border border-sidebar-border px-2.5 py-1 text-[11px] font-medium text-sidebar-muted-foreground transition-colors hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+                      >
+                        <PlusIcon className="-mx-0.5 size-3" />
+                        Add project
+                      </button>
+                    </>
+                  ) : scopedProjectGroup ? (
+                    `No threads in ${scopedProjectGroup.displayName} yet`
+                  ) : (
+                    "No threads yet"
+                  )}
+                </div>
+              ) : null}
+            </SidebarGroup>
+          </SidebarContent>
+        </>
+      )}
       <Dialog
         open={projectActionsTarget !== null}
         onOpenChange={(open) => {
@@ -3445,8 +3478,8 @@ export default function SidebarV2() {
           </DialogFooter>
         </DialogPopup>
       </Dialog>
-      <SidebarSpacesBar />
-      <SidebarChromeFooter />
+      {isOnSettings ? null : <SidebarSpacesBar />}
+      <SidebarChromeFooter enReglages={isOnSettings} />
     </>
   );
 }

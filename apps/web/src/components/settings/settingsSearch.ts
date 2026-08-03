@@ -44,6 +44,45 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
 };
 
 /**
+ * LES SECTIONS, RANGÉES SOUS DES ÉTIQUETTES — l'ordre de la nav du rail.
+ *
+ * Dix entrées d'affilée se lisent comme une liste de courses : rien ne dit ce
+ * qui touche à l'apparence, ce qui touche à l'agent, ce qui touche aux
+ * données. Les grouper coûte trois mots et rend la colonne parcourable d'un
+ * coup d'œil.
+ *
+ * Les étiquettes ne sont PAS des liens : elles nomment, elles ne mènent nulle
+ * part. Et la séparation entre groupes se fait au BLANC, jamais au filet —
+ * c'est ce que font tous les outils qui groupent une nav.
+ *
+ * Ce tableau est la SOURCE de la navigation : `SETTINGS_NAV_ITEMS` en dérive,
+ * et un test exige qu'il couvre `SETTINGS_SECTION_LABELS` exactement — ni
+ * section orpheline (la page existerait sans lien vers elle, la faute la plus
+ * répétée de ce dépôt), ni section listée deux fois.
+ */
+export const SETTINGS_NAV_GROUPS = [
+  {
+    label: "Basics",
+    sections: ["/settings/general", "/settings/appearance", "/settings/keybindings"],
+  },
+  {
+    label: "Agent capabilities",
+    sections: ["/settings/providers", "/settings/skills", "/settings/voice"],
+  },
+  {
+    label: "Workspace",
+    sections: ["/settings/source-control", "/settings/connections"],
+  },
+  {
+    label: "Data and statistics",
+    sections: ["/settings/tableau-local", "/settings/archived"],
+  },
+] as const satisfies ReadonlyArray<{
+  readonly label: string;
+  readonly sections: ReadonlyArray<SettingsPath>;
+}>;
+
+/**
  * Every searchable setting, in result order. This catalog is the single
  * source of truth for anchor ids and visible titles: panels render both via
  * `searchableSetting`, so a retitle (or, later, a translation pass) happens

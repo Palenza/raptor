@@ -124,6 +124,8 @@ import {
 import { stackedThreadToast, toastManager } from "./ui/toast";
 import { formatRelativeTimeLabel } from "../timestampFormat";
 import { SettingsSidebarNav } from "./settings/SettingsSidebarNav";
+import { estUnCheminDeReglages } from "./sidebar/railDesReglages";
+import { MARQUEUR_CONTENU_ATELIER, RestaurationDuRail } from "./sidebar/useBasculeDuRail";
 import { Kbd } from "./ui/kbd";
 import {
   getArm64IntelBuildWarningDescription,
@@ -2824,6 +2826,11 @@ const SidebarProjectsContent = memo(function SidebarProjectsContent(
   return (
     <SidebarContent
       className="gap-0"
+      // Le repère que la bascule des réglages retrouve pour lire et reposer le
+      // défilement. Marqué ici plutôt que déduit de la structure : la barre a
+      // trois formes (bureau, tiroir mobile, aperçu au bord) et un sélecteur
+      // qui suppose la structure échoue en silence le jour où elle bouge.
+      {...{ [MARQUEUR_CONTENU_ATELIER]: "" }}
       fixedHeader={
         <SidebarGroup className="px-2 pt-2 pb-1">
           <SidebarMenu>
@@ -2995,7 +3002,10 @@ export default function Sidebar() {
   const reorderProjects = useUiStateStore((store) => store.reorderProjects);
   const navigate = useNavigate();
   const pathname = useLocation({ select: (loc) => loc.pathname });
-  const isOnSettings = pathname.startsWith("/settings");
+  // Le MÊME juge que l'agencement et la v2 — un `startsWith("/settings")` nu
+  // accepterait `/settingsauce`, et les trois surfaces ne seraient alors plus
+  // d'accord sur l'état du rail.
+  const isOnSettings = estUnCheminDeReglages(pathname);
   const sidebarThreadSortOrder = useClientSettings((s) => s.sidebarThreadSortOrder);
   const sidebarProjectSortOrder = useClientSettings((s) => s.sidebarProjectSortOrder);
   const projectGroupingSettings = useClientSettings(selectProjectGroupingSettings);
@@ -3591,10 +3601,15 @@ export default function Sidebar() {
       ))}
       <SidebarChromeHeader isElectron={isElectron} />
 
+      {/* LE RAIL CHANGE DE CONTENU — il ne cède pas la place.
+          En-tête et pied restent montés de part et d'autre ; seule la colonne
+          du milieu bascule. C'est ce qui permet au retour de retrouver le fil,
+          le défilement et le dépliage exactement là où on les avait laissés. */}
       {isOnSettings ? (
         <SettingsSidebarNav pathname={pathname} />
       ) : (
         <>
+          <RestaurationDuRail />
           <SidebarProjectsContent
             showArm64IntelBuildWarning={showArm64IntelBuildWarning}
             arm64IntelBuildWarningDescription={arm64IntelBuildWarningDescription}
@@ -3631,9 +3646,9 @@ export default function Sidebar() {
             attachProjectListAutoAnimateRef={attachProjectListAutoAnimateRef}
             projectsLength={projects.length}
           />
-          <SidebarChromeFooter />
         </>
       )}
+      <SidebarChromeFooter enReglages={isOnSettings} />
     </>
   );
 }

@@ -1,9 +1,10 @@
+// @effect-diagnostics nodeBuiltinImport:off - Ce garde LIT les sources des panneaux : disque brut, pas de couche Effect.
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
 import * as NodeURL from "node:url";
 import { describe, expect, it } from "vite-plus/test";
 
-import { SETTINGS_SEARCH_ITEMS } from "./settingsSearch";
+import { SETTINGS_SEARCH_ITEMS, type SettingsSearchItem } from "./settingsSearch";
 
 /**
  * CHAQUE ANCRE PROMISE PAR LA RECHERCHE EXISTE VRAIMENT.
@@ -80,7 +81,15 @@ describe("les ancres de la recherche mènent quelque part", () => {
   });
 
   it("aucun targetId de repli ne pointe dans le vide", () => {
-    const morts = SETTINGS_SEARCH_ITEMS.filter((item) => item.targetId != null)
+    // Le catalogue est figé en littéraux (`as const satisfies …`), donc son
+    // type est l'UNION des formes exactes de chaque entrée : lire `.targetId`
+    // dessus ne compile pas, puisque la plupart des membres n'ont pas ce champ.
+    // On le relit à travers l'interface qu'il satisfait — le `satisfies`
+    // garantit que la conversion est sûre, et le garde retrouve la vue qu'il
+    // lui faut.
+    const catalogue: ReadonlyArray<SettingsSearchItem> = SETTINGS_SEARCH_ITEMS;
+    const morts = catalogue
+      .filter((item) => item.targetId != null)
       .filter(
         (item) =>
           !source.includes(`searchableSetting("${item.targetId}")`) &&

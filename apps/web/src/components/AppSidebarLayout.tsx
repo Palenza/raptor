@@ -9,7 +9,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation } from "@tanstack/react-router";
 
 import { isElectron } from "../env";
 import { getLocalStorageItem } from "../hooks/useLocalStorage";
@@ -27,6 +27,8 @@ import {
   surSilence,
   type EtatSalve,
 } from "../salveDeSwipe";
+import { estUnCheminDeReglages } from "./sidebar/railDesReglages";
+import { useBasculeDuRail } from "./sidebar/useBasculeDuRail";
 import { SidebarEdgePeek, useSidebarPeekStore } from "./sidebar/SidebarEdgePeek";
 import { BibliothequeOverlay, useBibliothequeStore } from "./sidebar/BibliothequeOverlay";
 import { SidebarThemeWash } from "./sidebar/SidebarThemeWash";
@@ -131,13 +133,24 @@ function SidebarControl() {
 }
 
 export function AppSidebarLayout({ children }: { children: ReactNode }) {
-  const navigate = useNavigate();
+  const { ouvrirLesReglages } = useBasculeDuRail();
   const sidebarV2Enabled = useSidebarV2Enabled();
-  // Settings routes render the settings nav, which lives in the v1 component
-  // and is identical for both sidebars — so v1 stays mounted there.
   const pathname = useLocation({ select: (location) => location.pathname });
-  const isOnSettings = pathname === "/settings" || pathname.startsWith("/settings/");
-  const useSidebarV2 = sidebarV2Enabled && !isOnSettings;
+  const isOnSettings = estUnCheminDeReglages(pathname);
+  /**
+   * LES RÉGLAGES NE CHANGENT PLUS DE BARRE.
+   *
+   * Cette ligne valait `sidebarV2Enabled && !isOnSettings` : entrer dans les
+   * réglages démontait la v2 pour monter la v1, et remontait la v2 en
+   * sortant. Tout l'état de la barre mourait à chaque aller-retour — c'est ce
+   * qui rendait « revenir exactement où on était » impossible, quoi qu'on
+   * mémorise par ailleurs.
+   *
+   * Les deux barres portent maintenant la nav des réglages elles-mêmes, entre
+   * leur propre en-tête et leur propre pied. Il n'y a plus de raison de
+   * troquer l'une pour l'autre.
+   */
+  const useSidebarV2 = sidebarV2Enabled;
   const useSidebarV2Theme = useSidebarV2 || isOnSettings;
   const isMacosDesktop = isElectron && isMacPlatform(navigator.platform);
   const [sidebarWidth, setSidebarWidth] = useState(readInitialThreadSidebarWidth);
@@ -368,17 +381,20 @@ export function AppSidebarLayout({ children }: { children: ReactNode }) {
 
     const unsubscribe = onMenuAction((action) => {
       if (action === "open-settings") {
-        const isSettingsRoute = /^\/settings(\/|$)/.test(pathname);
-        if (!isSettingsRoute) {
-          void navigate({ to: "/settings" });
-        }
+        // ⌘, PASSE PAR LA MÊME BASCULE que la molette.
+        //
+        // Il naviguait directement vers `/settings`, donc SANS retenir le rail
+        // — et « Back to workspace » retombait alors sur la racine, en silence.
+        // Une seconde porte qui court-circuite le mécanisme est exactement la
+        // panne qui ne laisse ni rouge ni exception.
+        if (!isOnSettings) ouvrirLesReglages();
       }
     });
 
     return () => {
       unsubscribe?.();
     };
-  }, [navigate, pathname]);
+  }, [isOnSettings, ouvrirLesReglages]);
 
   return (
     <SidebarProvider className="h-dvh! min-h-0!" defaultOpen style={sidebarProviderStyle}>
