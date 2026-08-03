@@ -1893,7 +1893,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
     // l'ancien nom pour se mettre à jour. Renommer seul ici, c'est casser la
     // chaîne de mise à jour en silence. C'est un chantier coordonné, pas un
     // geste de passage. La ligne reste, et l'exception reste écrite.
-    artifactName: "T3-Code-${version}-${arch}.${ext}",
+    artifactName: "Raptor-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     files: [...DESKTOP_FILE_EXCLUSIONS],
     directories: {

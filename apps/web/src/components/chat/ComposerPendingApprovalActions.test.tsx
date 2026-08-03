@@ -1,5 +1,7 @@
-import { ApprovalRequestId } from "@t3tools/contracts";
+import { ApprovalRequestId, type ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
+
+const EMPTY_KEYBINDINGS: ResolvedKeybindingsConfig = [];
 import { describe, expect, it, vi } from "vite-plus/test";
 
 import {
@@ -42,6 +44,7 @@ describe("ComposerPendingApprovalActions", () => {
       <ComposerPendingApprovalActions
         requestId={ApprovalRequestId.make("approval-1")}
         isResponding={false}
+        keybindings={EMPTY_KEYBINDINGS}
         onRespondToApproval={vi.fn()}
       />,
     );
