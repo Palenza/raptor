@@ -1845,7 +1845,7 @@ export function GeneralSettingsPanel() {
          * promet de l'instable. Un tiroir « Beta » qui ne contient plus rien
          * d'expérimental apprend surtout à ne pas l'ouvrir. */}
         <SettingsRow
-          title={searchableSetting("auto-settle-inactive-threads").title}
+          {...searchableSetting("auto-settle-inactive-threads")}
           description="Threads with no activity for this long settle automatically. Threads on merged or closed PRs always settle."
           control={
             <Switch

@@ -257,15 +257,9 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/connections",
   },
   {
-    id: "sidebar-v2",
-    title: "Sidebar v2",
-    to: "/settings/general",
-  },
-  {
     id: "auto-settle-inactive-threads",
     title: "Auto-settle inactive threads",
     to: "/settings/general",
-    targetId: "sidebar-v2",
   },
   {
     id: "archive",
