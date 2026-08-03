@@ -145,6 +145,29 @@ export const SETTINGS_SEARCH_ITEMS = [
     to: "/settings/general",
   },
   {
+    id: "default-runtime-mode",
+    title: "Default execution mode",
+    to: "/settings/general",
+    // « permission », « sandbox », « danger » : les mots que quelqu'un tape
+    // quand il s'inquiète de ce que l'agent a le droit de faire — jamais
+    // « mode d'exécution », qu'il ne connaît pas encore.
+    keywords: [
+      "permission",
+      "permissions",
+      "accès",
+      "access",
+      "sandbox",
+      "bac à sable",
+      "danger",
+      "sécurité",
+      "security",
+      "approbation",
+      "approval",
+      "full access",
+      "exécution",
+    ],
+  },
+  {
     id: "notify-agent-finished",
     title: "Agent finished",
     to: "/settings/general",

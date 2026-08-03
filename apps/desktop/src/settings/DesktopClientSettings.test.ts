@@ -32,6 +32,10 @@ const clientSettings: ClientSettings = {
   sidebarThreadPreviewCount: 6,
   sidebarV2Enabled: false,
   sidebarV2ConfiguredByUser: false,
+  // DÉLIBÉRÉMENT différent du défaut (« full-access ») : un luminaire qui
+  // reprend la valeur par défaut ne prouve pas que le champ voyage — il
+  // passerait même si le réglage était ignoré et remplacé par le défaut.
+  defaultRuntimeMode: "approval-required",
   systemNotifyOnCompletion: true,
   systemNotifyOnPermission: true,
   systemNotifyOnFailure: false,

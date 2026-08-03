@@ -23,6 +23,7 @@ import {
   type BackgroundActivityProfile,
   type BackgroundActivitySettings,
   type DesktopUpdateChannel,
+  type RuntimeMode,
   PROVIDER_DISPLAY_NAMES,
   ProviderDriverKind,
   type ProviderInstanceConfig,
@@ -44,6 +45,7 @@ import {
   MAX_GLASS_OPACITY,
   MIN_GLASS_OPACITY,
 } from "@t3tools/contracts/settings";
+
 import {
   getBackgroundActivityBaseProfile,
   getBackgroundActivityPresetSettings,
@@ -154,6 +156,21 @@ import {
 import { searchableSetting } from "./settingsSearch";
 import { ProjectFavicon } from "../ProjectFavicon";
 import { useAtomCommand } from "../../state/use-atom-command";
+
+/**
+ * Le nom COURT de chaque mode, pour le bouton fermé.
+ *
+ * Deux écritures pour un même réglage, et c'est délibéré : le déclencheur doit
+ * tenir sur une ligne, le menu doit dire la conséquence. Un `Record` complet
+ * plutôt qu'un `switch` — si un mode est ajouté au contrat, le compilateur
+ * exige son libellé ici au lieu de laisser un bouton vide.
+ */
+const RUNTIME_MODE_LABELS: Record<RuntimeMode, string> = {
+  "approval-required": "Reads only",
+  "auto-accept-edits": "Edits this project",
+  auto: "Edits — self-approves",
+  "full-access": "Full access",
+};
 
 const THEME_OPTIONS = [
   {
@@ -1762,6 +1779,63 @@ export function GeneralSettingsPanel() {
           silence. La règle (quel évènement, focus → silence) vit et se teste
           dans useNotificationsDeBureau.ts ; ces trois interrupteurs ne font que
           la paramétrer. */}
+      {/* LE RÉGLAGE LE PLUS LOURD DE CONSÉQUENCES DE L'APPLICATION, et il
+          n'avait aucune page jusqu'au 03/08 : chaque fil neuf démarrait en
+          « full-access » sans que personne puisse changer ce départ.
+
+          Les libellés disent ce que l'agent PEUT FAIRE, en phrases — volé à
+          Codex, dont les modes s'écrivent « Can edit files, but only in this
+          workspace » plutôt que `workspace-write`. Chaque phrase est tirée du
+          mapping réel (ClaudeAdapter.ts:3636, CodexSessionRuntime.ts:270), pas
+          d'une intuition sur le nom du mode. */}
+      <SettingsSection title="Execution">
+        <SettingsRow
+          {...searchableSetting("default-runtime-mode")}
+          description="What a NEW thread is allowed to do before you touch anything. Threads already open keep their own mode."
+          resetAction={
+            settings.defaultRuntimeMode !== DEFAULT_UNIFIED_SETTINGS.defaultRuntimeMode ? (
+              <SettingResetButton
+                label="default execution mode"
+                onClick={() =>
+                  updateSettings({
+                    defaultRuntimeMode: DEFAULT_UNIFIED_SETTINGS.defaultRuntimeMode,
+                  })
+                }
+              />
+            ) : null
+          }
+          control={
+            <Select
+              value={settings.defaultRuntimeMode}
+              onValueChange={(value) =>
+                updateSettings({ defaultRuntimeMode: value as RuntimeMode })
+              }
+            >
+              {/* Le déclencheur reste COURT, le menu explique. Une phrase
+                  entière dans un bouton fermé serait illisible ; c'est au
+                  moment du CHOIX qu'on a besoin de la conséquence. */}
+              <SelectTrigger className="w-full sm:w-52" aria-label="Default execution mode">
+                <SelectValue>{RUNTIME_MODE_LABELS[settings.defaultRuntimeMode]}</SelectValue>
+              </SelectTrigger>
+              <SelectPopup align="end" alignItemWithTrigger={false}>
+                <SelectItem hideIndicator value="approval-required">
+                  Reads only — asks before any change
+                </SelectItem>
+                <SelectItem hideIndicator value="auto-accept-edits">
+                  Edits this project — asks for anything else
+                </SelectItem>
+                <SelectItem hideIndicator value="auto">
+                  Edits this project — approves its own requests
+                </SelectItem>
+                <SelectItem hideIndicator value="full-access">
+                  Full access — edits anything, runs anything
+                </SelectItem>
+              </SelectPopup>
+            </Select>
+          }
+        />
+      </SettingsSection>
+
       <SettingsSection title="Notifications">
         <SettingsRow
           {...searchableSetting("notify-agent-finished")}
