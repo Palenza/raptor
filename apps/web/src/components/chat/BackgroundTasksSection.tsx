@@ -12,7 +12,13 @@ import {
   formatContextWindowTokens,
 } from "../../lib/contextWindow";
 import { useProjects, useThreadDetail, useThreadShells } from "../../state/entities";
-import type { WorkLogEntry } from "../../session-logic";
+import {
+  deriveAgentRoster,
+  deriveRosterPattern,
+  type AgentLifecycle,
+  type RosterAgent,
+  type RosterPattern,
+} from "./agentRoster.logic";
 import { deriveTaskPanelSections } from "./ThreadTasksPanel";
 
 /**
@@ -24,6 +30,9 @@ import { deriveTaskPanelSections } from "./ThreadTasksPanel";
  */
 
 const DONE_CAP = 20;
+
+/** Accord du pluriel — « 1 agent », « 3 agents ». */
+const pluriel = (count: number, mot: string): string => `${count} ${mot}${count > 1 ? "s" : ""}`;
 
 function formatElapsed(from: string | null, now: number): string {
   if (from === null) return "…";
@@ -59,134 +68,178 @@ function RunningTaskCard({ shell, now }: { shell: EnvironmentThreadShell; now: n
     )?.title ?? null;
 
   const turnId = shell.latestTurn?.turnId ?? null;
-  const { toolCount, tokensLabel, agents } = useMemo(() => {
+  const { toolCount, tokensLabel, roster, pattern } = useMemo(() => {
     const activities = detail?.activities ?? [];
     const turnActivities =
       turnId === null ? activities : activities.filter((activity) => activity.turnId === turnId);
     const sections = deriveTaskPanelSections(turnActivities);
     const contextWindow = deriveLatestContextWindowSnapshot(activities);
+    // Le roster se lit dans les activités BRUTES, pas dans le journal partagé :
+    // celui-ci masque `task.started`, et sans ce départ un agent reste
+    // invisible jusqu'à son premier rapport — parfois très longtemps, pendant
+    // lesquelles le panneau affirmerait « rien ne tourne » alors que si.
+    const agents = deriveAgentRoster(turnActivities);
     return {
       toolCount: sections.running.length + sections.settled.length,
       tokensLabel:
         contextWindow?.usedTokens != null
           ? formatContextWindowTokens(contextWindow.usedTokens)
           : null,
-      // Les agents encore actifs.
-      //
-      // Le journal partagé masque `task.started` — c'est voulu, le fil de
-      // discussion n'a pas à porter une ligne « démarré » par agent. Mais le
-      // panneau, lui, en a besoin : sans elle un agent reste INVISIBLE jusqu'à
-      // son premier rapport de progression, parfois très longtemps, pendant
-      // lesquelles ce panneau affirme « rien ne tourne » alors que si.
-      //
-      // On lit donc les départs directement dans les activités, et on ne garde
-      // que ceux qu'aucune progression n'a encore remplacés.
-      agents: ((): ReadonlyArray<WorkLogEntry> => {
-        const enCours = sections.running.filter(
-          (entry) => entry.sourceActivityKind === "task.progress",
-        );
-        const dejaVus = new Set(enCours.map((entry) => entry.taskId).filter(Boolean));
-        const demarrages = turnActivities
-          .filter((activity) => activity.kind === "task.started")
-          .map((activity) => {
-            const payload = (activity.payload ?? {}) as Record<string, unknown>;
-            const taskId = typeof payload["taskId"] === "string" ? payload["taskId"] : undefined;
-            const nom =
-              typeof payload["description"] === "string"
-                ? payload["description"]
-                : activity.summary;
-            // Même forme qu'une progression : un agent qui vient de démarrer
-            // n'a pas encore d'activité ni de tokens, et c'est la vérité — on
-            // n'affiche donc rien à leur place plutôt qu'un zéro.
-            return {
-              id: activity.id,
-              createdAt: activity.createdAt,
-              label: nom,
-              tone: "thinking" as const,
-              ...(taskId === undefined ? {} : { taskId }),
-              taskName: nom,
-            };
-          })
-          .filter((depart) => depart.taskId !== undefined && !dejaVus.has(depart.taskId));
-        // Les terminés ne comptent pas : un agent fini n'est plus « en cours ».
-        const finis = new Set(
-          turnActivities
-            .filter((activity) => activity.kind === "task.completed")
-            .map((activity) => (activity.payload as { taskId?: string } | undefined)?.taskId)
-            .filter(Boolean),
-        );
-        return [
-          ...enCours.filter((entry) => !entry.taskId || !finis.has(entry.taskId)),
-          ...demarrages.filter((depart) => !finis.has(depart.taskId as string)),
-        ];
-      })(),
+      roster: agents,
+      pattern: deriveRosterPattern(agents),
     };
   }, [detail?.activities, turnId]);
 
+  const [rosterOpen, setRosterOpen] = useState(false);
+  // Par défaut on montre ce qui n'est pas fini : les actifs, et les lancés qui
+  // n'ont encore rien rapporté. Les terminés restent dans la frise, où leur
+  // pastille dit déjà tout, et se déplient à la demande.
+  const visibles = rosterOpen ? roster : roster.filter((agent) => agent.lifecycle !== "settled");
+
   return (
-    <button
-      type="button"
-      onClick={() =>
-        void router.navigate({
-          to: "/$environmentId/$threadId",
-          params: { environmentId: shell.environmentId, threadId: shell.id },
-        })
-      }
-      className="w-full cursor-pointer rounded-xl bg-muted/40 px-3 py-2.5 text-left transition-colors hover:bg-muted/70"
-    >
-      <div className="flex items-center gap-2">
-        <Loader2Icon className="size-3.5 shrink-0 animate-spin text-muted-foreground/70" />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{shell.title}</span>
-      </div>
-      <div className="flex items-center gap-2 pt-1 pl-5.5 text-[11px] tabular-nums text-muted-foreground/70">
-        {projectTitle ? <span className="truncate">{projectTitle}</span> : null}
-        <span>{formatElapsed(shell.latestTurn?.startedAt ?? null, now)}</span>
-        {tokensLabel ? <span>{tokensLabel} tokens</span> : null}
-        <span>
-          {toolCount} outil{toolCount > 1 ? "s" : ""}
-        </span>
-      </div>
-      {agents.length > 0 ? (
-        <div className="mt-2 ml-5.5 flex flex-col gap-1.5 border-l border-border/40 pl-2.5">
-          {agents.map((agent) => {
-            // Le NOM est stable, l'ACTIVITÉ change. On ne répète pas la même
-            // phrase deux fois quand le fournisseur n'envoie que l'une.
-            const nom = agent.taskName ?? agent.label;
-            const activite = agent.taskName && agent.label !== agent.taskName ? agent.label : null;
-            return (
-              <div key={agent.id} className="flex min-w-0 items-baseline gap-2">
-                <span
-                  aria-hidden
-                  className="mt-1 size-1.5 shrink-0 animate-pulse self-start rounded-full bg-sky-400/80"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11.5px] leading-4 font-medium text-foreground/80">
-                    {nom}
-                  </div>
-                  {activite ? (
-                    <div className="truncate text-[11px] leading-4 text-muted-foreground/60">
-                      {activite}
-                    </div>
-                  ) : null}
-                </div>
-                {/* Les chiffres à droite, alignés : on les compare d'un coup
-                    d'œil entre agents. Rien ne s'affiche si rien n'est mesuré —
-                    jamais de zéro inventé. */}
-                <div className="flex shrink-0 items-baseline gap-2 text-[10.5px] tabular-nums text-muted-foreground/50">
-                  {agent.taskLastTool ? (
-                    <span className="max-w-24 truncate">{agent.taskLastTool}</span>
-                  ) : null}
-                  {agent.taskTokens ? (
-                    <span>{formatContextWindowTokens(agent.taskTokens)}</span>
-                  ) : null}
-                  <span>{formatElapsed(agent.createdAt, now)}</span>
-                </div>
-              </div>
-            );
-          })}
+    <div className="rounded-xl bg-muted/40">
+      <button
+        type="button"
+        onClick={() =>
+          void router.navigate({
+            to: "/$environmentId/$threadId",
+            params: { environmentId: shell.environmentId, threadId: shell.id },
+          })
+        }
+        className="w-full cursor-pointer rounded-xl px-3 pt-2.5 pb-1 text-left transition-colors hover:bg-muted/60"
+      >
+        <div className="flex items-center gap-2">
+          <Loader2Icon className="size-3.5 shrink-0 animate-spin text-muted-foreground/70" />
+          <span className="min-w-0 flex-1 truncate text-[13px] font-medium">{shell.title}</span>
+        </div>
+        <div className="flex items-center gap-2 pt-1 pl-5.5 text-[11px] tabular-nums text-muted-foreground/70">
+          {projectTitle ? <span className="truncate">{projectTitle}</span> : null}
+          <span>{formatElapsed(shell.latestTurn?.startedAt ?? null, now)}</span>
+          {tokensLabel ? <span>{tokensLabel} tokens</span> : null}
+          <span>{pluriel(toolCount, "outil")}</span>
+        </div>
+      </button>
+
+      {pattern.total > 0 ? (
+        <div className="px-3 pb-2.5 pl-5.5">
+          <AgentFrise pattern={pattern} />
+          {visibles.length > 0 ? (
+            <div className="mt-2 flex flex-col gap-1.5 border-l border-border/40 pl-2.5">
+              {visibles.map((agent) => (
+                <AgentLigne key={agent.taskId} agent={agent} now={now} />
+              ))}
+            </div>
+          ) : null}
+          {pattern.settled > 0 ? (
+            <button
+              type="button"
+              onClick={() => setRosterOpen((open) => !open)}
+              className="mt-1.5 flex cursor-pointer items-center gap-1 text-[11px] text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+            >
+              <ChevronRightIcon
+                className={cn("size-3 transition-transform", rosterOpen && "rotate-90")}
+              />
+              Terminés <span className="tabular-nums">{pattern.settled}</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
-    </button>
+    </div>
+  );
+}
+
+/**
+ * LA FRISE — une pastille par agent, à sa place de lancement, qui ne bouge
+ * plus. Les pleines et les creuses se mêlent selon l'ordre RÉEL d'achèvement,
+ * jamais de gauche à droite : ce n'est pas une barre de progression.
+ *
+ * Elle s'enroule sur autant de rangs qu'il faut. Aucun « … et N autres » :
+ * tronquer la frise reviendrait à cacher des agents qui existent.
+ */
+function AgentFrise({ pattern }: { pattern: RosterPattern }) {
+  return (
+    <div className="pt-2">
+      {/* La ligne de comptes qui suit dit la même chose en toutes lettres :
+          la frise est donc muette pour les lecteurs d'écran plutôt que de
+          répéter N pastilles une à une. */}
+      <div aria-hidden className="flex flex-wrap gap-1">
+        {pattern.marks.map((mark) => (
+          <span
+            key={mark.taskId}
+            className={cn("size-1.5 rounded-full", PASTILLE_CLASSE[mark.lifecycle])}
+          />
+        ))}
+      </div>
+      {/* Ce compte dit ce qui est CONNU à cet instant, pas un total prédit :
+          il monte quand de nouveaux agents démarrent. */}
+      <div className="flex flex-wrap items-baseline gap-x-2 pt-1.5 text-[11px] tabular-nums text-muted-foreground/60">
+        <span>{pluriel(pattern.total, "agent")}</span>
+        {pattern.active > 0 ? <span>{pattern.active} en cours</span> : null}
+        {pattern.declared > 0 ? <span>{pluriel(pattern.declared, "lancé")}</span> : null}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * LES TROIS ÉTATS À L'ÉCRAN. La forme porte l'information, l'animation ne fait
+ * que la souligner — sous `prefers-reduced-motion` (voir `index.css`), la
+ * pastille active reste figée à sa pleine clarté, et le trio reste lisible.
+ *
+ *   état      | pastille                  | ce que la ligne montre
+ *   ----------|---------------------------|--------------------------------------
+ *   declared  | creuse, gris (bordure)    | le NOM seul — rien n'est encore mesuré
+ *   active    | pleine, bleu + halo       | nom, activité, dernier outil, tokens
+ *   settled   | pleine, gris              | nom et les derniers chiffres, figés
+ */
+const PASTILLE_CLASSE: Record<AgentLifecycle, string> = {
+  declared: "border border-muted-foreground/60",
+  active: "agent-pastille-active bg-sky-400",
+  settled: "bg-muted-foreground/50",
+};
+
+function AgentLigne({ agent, now }: { agent: RosterAgent; now: number }) {
+  const settled = agent.lifecycle === "settled";
+  // Le chrono d'un agent terminé s'arrête à SA fin ; celui d'un agent qui
+  // travaille suit l'horloge. Une date illisible retombe sur l'horloge plutôt
+  // que d'afficher « NaNs ».
+  const fin = agent.settledAt === undefined ? Number.NaN : Date.parse(agent.settledAt);
+  const arret = Number.isNaN(fin) ? now : fin;
+  return (
+    <div className="flex min-w-0 items-baseline gap-2">
+      <span
+        aria-hidden
+        className={cn(
+          "mt-1 size-1.5 shrink-0 self-start rounded-full",
+          PASTILLE_CLASSE[agent.lifecycle],
+        )}
+      />
+      <div className="min-w-0 flex-1">
+        <div
+          className={cn(
+            "truncate text-[11.5px] leading-4 font-medium",
+            settled ? "text-muted-foreground/70" : "text-foreground/80",
+          )}
+        >
+          {agent.name}
+        </div>
+        {/* Un agent lancé mais encore muet n'a PAS d'activité : on laisse la
+            place vide plutôt que d'y écrire une phrase qu'il n'a pas dite. */}
+        {agent.activity && agent.activity !== agent.name ? (
+          <div className="truncate text-[11px] leading-4 text-muted-foreground/60">
+            {agent.activity}
+          </div>
+        ) : null}
+      </div>
+      {/* Les chiffres à droite, alignés : on les compare d'un coup d'œil entre
+          agents. Rien ne s'affiche si rien n'est mesuré — jamais de zéro
+          inventé, et le chrono d'un agent terminé s'arrête à sa fin. */}
+      <div className="flex shrink-0 items-baseline gap-2 text-[10.5px] tabular-nums text-muted-foreground/50">
+        {agent.lastTool ? <span className="max-w-24 truncate">{agent.lastTool}</span> : null}
+        {agent.tokens ? <span>{formatContextWindowTokens(agent.tokens)}</span> : null}
+        <span>{formatElapsed(agent.startedAt, arret)}</span>
+      </div>
+    </div>
   );
 }
 

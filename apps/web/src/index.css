@@ -1712,6 +1712,49 @@ label:has(> select#reasoning-effort) select {
   }
 }
 
+/* LA LUMINESCENCE D'UN AGENT ACTIF — la pastille d'un agent qui travaille
+ * respire ; celle d'un agent lancé mais encore muet, et celle d'un agent fini,
+ * ne respirent pas.
+ *
+ * PALIERS, PAS CONTINU — et ce n'est pas un goût : AGENTS.md l'interdit
+ * (« No continuously repainting animations; they peg the GPU on high-refresh
+ * displays »). Un halo est une forme à bord FLOU : l'œil y lit la clarté
+ * d'ensemble, pas la position du bord, ce qui le rend justement adapté au
+ * palier — contrairement à un déplacement, où le saut se voit. 24 paliers sur
+ * 2,6 s, soit un palier toutes les ~108 ms, et l'opacité parcourt 0,55 → 1 en
+ * douze paliers : 0,037 d'opacité par palier sur un point de 6 px. La cadence
+ * est celle du reste du dépôt (`statut-activite-lueur`, `steps(24, end)`).
+ *
+ * L'INFORMATION NE DÉPEND PAS DE L'ANIMATION. Les trois états se distinguent
+ * déjà sans elle : creux contre plein sépare « lancé, rien mesuré » du reste,
+ * et le bleu contre le gris sépare l'actif du terminé. Sous
+ * `prefers-reduced-motion`, la pastille active est donc FIGÉE À SON MAXIMUM —
+ * pleine clarté, halo posé — jamais éteinte : une information qui s'efface
+ * quand on coupe le mouvement n'a jamais été portée par la couleur. */
+@keyframes agent-pastille-lueur {
+  0%,
+  100% {
+    opacity: 0.55;
+    box-shadow: 0 0 0 0 transparent;
+  }
+  50% {
+    opacity: 1;
+    box-shadow: 0 0 6px 1px color-mix(in srgb, var(--color-sky-400) 55%, transparent);
+  }
+}
+
+.agent-pastille-active {
+  animation: agent-pastille-lueur 2.6s steps(24, end) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-pastille-active {
+    animation: none;
+    opacity: 1;
+    box-shadow: 0 0 6px 1px color-mix(in srgb, var(--color-sky-400) 55%, transparent);
+  }
+}
+
 /* Composer chips are non-editable decorators, so the browser skips them when
    painting text selection; this overlay stands in for the native highlight. */
 .composer-inline-chip[data-composer-chip-selected]::after {
