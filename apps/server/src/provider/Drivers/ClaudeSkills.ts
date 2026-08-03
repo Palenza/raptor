@@ -29,20 +29,78 @@ type SkillFrontmatter =
   | { readonly kind: "malformed" }
   | { readonly kind: "parsed"; readonly name?: string; readonly description?: string };
 
+/** Les seules clés qu'on sait relire à la main. Tout le reste attend le YAML. */
+const CHAMPS_RATTRAPES = new Set(["name", "description"]);
+
+function sansGuillemets(valeur: string): string {
+  const premier = valeur.at(0);
+  if (valeur.length >= 2 && (premier === '"' || premier === "'") && valeur.endsWith(premier)) {
+    return valeur.slice(1, -1);
+  }
+  return valeur;
+}
+
+/**
+ * LE RATTRAPAGE — mesuré, pas supposé.
+ *
+ * Le YAML strict refuse un scalaire nu qui contient « : » (un deux-points
+ * suivi d'une espace). Or c'est la ponctuation NORMALE d'une description
+ * française : « … depuis la conversation : SKILL.md, références… ». Sur les 18
+ * skills du projet Palenza, SIX tombaient là-dessus — `capturer-skill`,
+ * `deslop-copy`, `garde-honnetete`, `livraison-propre`, `verifier-palenza`,
+ * `video-comprehension` — toutes rejetées avec « Nested mappings are not
+ * allowed in compact mappings ».
+ *
+ * Le commentaire qui justifiait de les jeter disait « Claude Code ne les
+ * chargera pas non plus ». C'est FAUX, et c'est vérifiable : Claude Code les
+ * charge, avec exactement cette description. On cachait donc un tiers des
+ * skills d'un projet à qui vient précisément les voir — sans un mot.
+ *
+ * Le rattrapage reste étroit : uniquement après un échec du YAML, uniquement
+ * `name` et `description`, uniquement en colonne 0, et la valeur est tout ce
+ * qui suit le PREMIER deux-points. Un frontmatter qui ne porte aucune de ces
+ * deux clés reste « malformed » et reste jeté.
+ */
+function rattraperFrontmatter(bloc: string): SkillFrontmatter {
+  let name = "";
+  let description = "";
+  for (const ligne of bloc.split(/\r?\n/)) {
+    // Une ligne indentée appartient à une structure imbriquée — c'est-à-dire
+    // exactement ce qu'on ne sait plus lire. On ne la devine pas.
+    if (/^\s/.test(ligne)) continue;
+    const coupure = ligne.indexOf(":");
+    if (coupure <= 0) continue;
+    const cle = ligne.slice(0, coupure).trim().toLowerCase();
+    if (!CHAMPS_RATTRAPES.has(cle)) continue;
+    const valeur = sansGuillemets(ligne.slice(coupure + 1).trim()).trim();
+    if (cle === "name") name = valeur;
+    else description = valeur;
+  }
+  if (!name && !description) {
+    return { kind: "malformed" };
+  }
+  return {
+    kind: "parsed",
+    ...(name ? { name } : {}),
+    ...(description ? { description } : {}),
+  };
+}
+
 function parseSkillFrontmatter(contents: string): SkillFrontmatter {
   const match = FRONTMATTER_PATTERN.exec(contents);
   if (!match) {
     return { kind: "missing" };
   }
 
+  const bloc = match[1] ?? "";
   let parsed: unknown;
   try {
-    parsed = parseYamlDocument(match[1] ?? "");
+    parsed = parseYamlDocument(bloc);
   } catch {
-    return { kind: "malformed" };
+    return rattraperFrontmatter(bloc);
   }
   if (typeof parsed !== "object" || parsed === null) {
-    return { kind: "malformed" };
+    return rattraperFrontmatter(bloc);
   }
 
   const record = parsed as Record<string, unknown>;
@@ -122,9 +180,11 @@ export const scanClaudeSkillsRoot = Effect.fn("scanClaudeSkillsRoot")(function* 
     }
 
     const frontmatter = parseSkillFrontmatter(contents);
-    // Malformed frontmatter means the skill won't load in Claude Code
-    // either — skip it rather than surfacing a broken entry under its
-    // directory name.
+    // `malformed` ne veut plus dire « le YAML a échoué » mais « même le
+    // rattrapage n'a trouvé ni `name` ni `description` ». La justification
+    // d'origine — « Claude Code ne la chargera pas non plus » — était fausse
+    // pour le cas courant et coûtait six skills sur dix-huit ; voir
+    // `rattraperFrontmatter`. Ce qui tombe ici n'a vraiment rien à montrer.
     if (frontmatter.kind === "malformed") {
       continue;
     }

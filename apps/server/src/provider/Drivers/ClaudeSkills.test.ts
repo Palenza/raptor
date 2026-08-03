@@ -102,21 +102,81 @@ it.layer(NodeServices.layer)("discoverClaudeSkills", (it) => {
       const skillsDir = path.join(configDir, "skills");
 
       yield* writeSkill(skillsDir, "no-frontmatter", "# Just a heading\n");
-      yield* writeSkill(skillsDir, "broken-yaml", "---\nname: [unclosed\n---\n");
+      // GOLDEN RÉÉCRIT SCIEMMENT, sur mesure (03/08). Il portait
+      // `name: [unclosed` et affirmait « Claude Code ne la chargera pas non
+      // plus ». Faux : le même YAML strict rejetait SIX des dix-huit skills du
+      // projet Palenza pour un simple « : » dans leur description, que Claude
+      // Code charge sans broncher. Ce qui reste jeté, c'est un frontmatter qui
+      // ne porte NI `name` NI `description` — là, il n'y a rien à rattraper.
+      yield* writeSkill(skillsDir, "broken-yaml", "---\n- [unclosed\n---\n");
       // A stray file (not a directory with SKILL.md) must be skipped.
       yield* fs.makeDirectory(skillsDir, { recursive: true });
       yield* fs.writeFileString(path.join(skillsDir, "README.md"), "not a skill");
 
       const skills = yield* discoverClaudeSkills({ homePath: configDir }, undefined);
 
-      // A skill with no frontmatter falls back to its directory name; a skill
-      // whose frontmatter fails to parse is skipped entirely (Claude Code
-      // won't load it either).
       assert.deepEqual(
         skills.map((skill) => skill.name),
         ["no-frontmatter"],
       );
       assert.equal(skills[0]?.description, undefined);
+    }),
+  );
+
+  // LE « : » DES DESCRIPTIONS FRANÇAISES. Six skills de Palenza tombaient là.
+  // Rien ne le signalait : ni rouge, ni journal, ni compte — juste une skill
+  // de moins dans une liste dont personne ne connaît la bonne longueur.
+  it.effect("keeps a skill whose description contains a colon", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-skills-" });
+      const configDir = path.join(tempDir, "claude-home");
+
+      yield* writeSkill(
+        path.join(configDir, "skills"),
+        "garde-honnetete",
+        [
+          "---",
+          "name: garde-honnetete",
+          "description: Gardien de la règle SACRÉE : chiffres, avis, sur-promesse.",
+          "---",
+          "",
+          "# Corps",
+        ].join("\n"),
+      );
+
+      const skills = yield* discoverClaudeSkills({ homePath: configDir }, undefined);
+
+      assert.deepEqual(
+        skills.map((skill) => skill.name),
+        ["garde-honnetete"],
+      );
+      // La description garde son deux-points : on rend la ligne, pas une
+      // moitié de ligne.
+      assert.equal(
+        skills[0]?.description,
+        "Gardien de la règle SACRÉE : chiffres, avis, sur-promesse.",
+      );
+    }),
+  );
+
+  it.effect("still skips a frontmatter carrying neither name nor description", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const tempDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-claude-skills-" });
+      const configDir = path.join(tempDir, "claude-home");
+      const skillsDir = path.join(configDir, "skills");
+
+      // Le rattrapage ne devine pas : sans une des deux clés en colonne 0, il
+      // n'y a rien à récupérer et la skill reste écartée.
+      yield* writeSkill(skillsDir, "que-du-bruit", "---\n- [unclosed\n  autre: chose\n---\n");
+      yield* writeSkill(skillsDir, "indentee", "---\nfoo: {\n  name: cachee\n---\n");
+
+      const skills = yield* discoverClaudeSkills({ homePath: configDir }, undefined);
+
+      assert.deepEqual(skills, []);
     }),
   );
 
