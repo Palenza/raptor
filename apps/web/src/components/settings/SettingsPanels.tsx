@@ -134,6 +134,7 @@ import {
   type ProviderUpdateCandidate,
 } from "../ProviderUpdateLaunchNotification.logic";
 import { BandeAttention } from "./ProviderAttentionBand";
+import { BandeDeRotation } from "./BandeDeRotation";
 import { ProviderInstanceCard } from "./ProviderInstanceCard";
 import { DRIVER_OPTIONS, getDriverOption } from "./providerDriverMeta";
 import {
@@ -2542,6 +2543,17 @@ export function ProviderSettingsPanel() {
               String(ligne.driver)
             );
           }}
+        />
+
+        {/*
+          La question d'AVANT toutes les autres : ce montage peut-il seulement
+          relayer ? Avec un seul compte, tout l'appareillage de rotation
+          s'affichait et ne servait jamais, sans que rien ne le dise.
+          Après la bande d'attention : ce qui est cassé passe d'abord.
+        */}
+        <BandeDeRotation
+          providers={serverProviders}
+          nomDuPilote={(driver) => getDriverOption(driver as never)?.label}
         />
 
         {rows.map((row, index) => {
